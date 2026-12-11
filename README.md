@@ -1,36 +1,42 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# RoomProof
 
-## Getting Started
+Verified student housing near campus: PGs, hostels and shared flats with the **true monthly cost**, walk time and verification date up front.
 
-First, run the development server:
+One Next.js codebase serves the **desktop web app** (1024px and up) and the **installable mobile PWA**.
+
+Design source: Figma file `RoomProof` (mobile UI kit `9:68`, desktop UI kit page `78:1116`, screens on Page 1).
+
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev          # http://localhost:3000
+npm run build && npm start   # production build; the service worker only registers in production
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Stack
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Next.js 16 (App Router, Cache Components, `experimental.useOffline`), React 19, TypeScript
+- Tailwind CSS v4: design tokens in `src/app/globals.css` mirror the Figma variables
+- Plus Jakarta Sans via `next/font`
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Layout
 
-## Learn More
+| Width | Layout |
+| --- | --- |
+| < 1024 | Mobile design: bottom tabs, quick-filter chips, filters bottom sheet |
+| 1024–1279 | Top nav, feed and map; filters open in a dialog |
+| ≥ 1280 | Full desktop: filter sidebar, feed and map, compare tray |
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/app/(app)/           routes with the app shell (top nav / bottom tabs)
+src/components/ui/       design-system primitives (Button, Chip, Switch, Sheet…)
+src/components/discover/ Discover screen (cards, map, filters, compare tray)
+src/lib/data/            data layer: mock today, swap for a real API here only
+src/lib/filters.ts       filter + sort logic
+src/lib/store.ts         saved / compare selections (localStorage for now)
+public/sw.js             service worker (offline shell + runtime caching)
+scripts/generate-icons.mjs  regenerates the PWA icon set
+```
