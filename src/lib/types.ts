@@ -154,6 +154,8 @@ export interface ViewerState {
   /** Reviews this student marked helpful. */
   helpfulIds: string[];
   preferences: { vacancyAlerts: boolean };
+  /** Unread messages about board posts. */
+  unreadMessages: number;
 }
 
 /* ------------------------------------------------------------------ */

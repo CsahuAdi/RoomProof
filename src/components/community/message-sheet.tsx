@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, LinkButton } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea } from "@/components/ui/text-field";
@@ -47,12 +47,20 @@ function MessageForm({ target, onClose }: { target: MessageTarget; onClose: () =
           Message sent
         </p>
         <p className="text-body text-muted">
-          {target.recipient} will get it in their college inbox. Replies come to yours, and your phone number stays
-          private.
+          {target.subject.kind === "post"
+            ? `${target.recipient} gets it in RoomProof Messages and by email. Their reply shows up in your Messages, and your phone number stays private.`
+            : `${target.recipient} will get it through RoomProof. Your phone number stays private.`}
         </p>
-        <Button variant="secondary" onClick={onClose} className="mt-2 w-full">
-          Done
-        </Button>
+        <div className="mt-2 flex w-full gap-2">
+          <Button variant="secondary" onClick={onClose} className="flex-1">
+            Done
+          </Button>
+          {target.subject.kind === "post" && (
+            <LinkButton href="/messages" className="flex-1">
+              Open messages
+            </LinkButton>
+          )}
+        </div>
       </div>
     );
   }

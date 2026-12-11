@@ -10,7 +10,7 @@ import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
-import { boardPosts, previewReviewMeta, ratings, residentReviews } from "./seed-data/community";
+import { boardPosts, previewReviewMeta, ratings, residentReviews, seedMessages } from "./seed-data/community";
 import { listingDetails } from "./seed-data/details";
 import { SNAPSHOT_AT, campus, listings, users } from "./seed-data/listings";
 import { pipeline } from "./seed-data/pipeline";
@@ -193,6 +193,19 @@ async function main() {
         availableFrom: p.availableFrom ? day(p.availableFrom) : null,
         preferences: p.preferences,
         postedAt: at(p.postedAt),
+      })),
+    );
+
+    await tx.insert(schema.messages).values(
+      seedMessages.map((m) => ({
+        id: m.id,
+        senderId: m.senderId,
+        subjectKind: "post" as const,
+        subjectId: m.postId,
+        recipientId: m.recipientId,
+        body: m.body,
+        createdAt: at(m.createdAt),
+        readAt: m.read ? at(m.createdAt) : null,
       })),
     );
   });

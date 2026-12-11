@@ -36,6 +36,9 @@ test("a board post with a photo goes live and its author can remove it", async (
 
 test("messaging a post's author stores it and emails them", async ({ page }) => {
   await signIn(page);
+  const countToKunal = async () =>
+    (await sql("select 1 from messages where sender_id = 'u_aarav' and recipient_id = 'u_kunal'")).length;
+  const before = await countToKunal();
   await page.goto("/board");
   const message = page.getByRole("button", { name: /^Message Kunal about / }).first();
   const subject = (await message.getAttribute("aria-label"))!.replace(/^Message Kunal about /, "");
@@ -43,7 +46,7 @@ test("messaging a post's author stores it and emails them", async ({ page }) => 
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.getByText("Message sent")).toBeVisible();
 
-  expect(await sql("select 1 from messages where sender_id = 'u_aarav' and recipient_id = 'u_kunal'")).toHaveLength(1);
+  expect(await countToKunal()).toBe(before + 1);
   await expect.poll(async () => (await emailsTo("kunal.s@college.edu")).at(-1)?.subject ?? "").toContain(subject);
   expect((await emailsTo("kunal.s@college.edu")).at(-1)?.reply_to).toBe("aarav.m@college.edu");
 });

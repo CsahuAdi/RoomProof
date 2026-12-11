@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { BOARD_CATEGORIES, BOARD_GUIDELINES, inCategory, type BoardCategory } from "@/lib/board";
 import { cn } from "@/lib/cn";
 import type { BoardPost, User } from "@/lib/types";
+import { MessagesLink } from "@/components/messages/messages-link";
 import { MessageSheet, type MessageTarget } from "./message-sheet";
 import { PostCard } from "./post-card";
 import { RemovePostButton } from "./remove-post-button";
@@ -82,7 +83,7 @@ export function BoardView({ posts, user, asOf }: Props) {
     <>
       {/* Mobile */}
       <div className="lg:hidden">
-        <ScreenHeader label="Verified college peers" title="Board" />
+        <ScreenHeader label="Verified college peers" title="Board" actions={<MessagesLink />} />
         <main className="flex flex-col gap-4 px-4 pb-24">
           <NoticeBanner tone="brand">{COLLEGE_ONLY}</NoticeBanner>
           {chips("mobile")}

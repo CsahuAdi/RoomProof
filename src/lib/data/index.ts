@@ -286,11 +286,12 @@ export async function getActionUser(): Promise<User | null> {
 export async function getViewerState(): Promise<ViewerState> {
   const user = await getCurrentUser();
   const asOf = Date.now();
-  const [rows, visitRows, votes, [prefs]] = await Promise.all([
+  const [rows, visitRows, votes, [prefs], unread] = await Promise.all([
     db.select().from(shortlist).where(eq(shortlist.userId, user.id)).orderBy(asc(shortlist.savedAt)),
     db.select().from(visits).where(eq(visits.userId, user.id)),
     db.select({ id: helpfulVotes.reviewId }).from(helpfulVotes).where(eq(helpfulVotes.userId, user.id)),
     db.select({ vacancyAlerts: users.vacancyAlerts }).from(users).where(eq(users.id, user.id)),
+    unreadCount(user.id),
   ]);
   const pipeline: UserPipeline = {
     savedIds: rows.filter((r) => r.savedAt).map((r) => r.listingId),
@@ -315,6 +316,7 @@ export async function getViewerState(): Promise<ViewerState> {
     pipeline,
     helpfulIds: votes.map((v) => v.id),
     preferences: { vacancyAlerts: prefs?.vacancyAlerts ?? true },
+    unreadMessages: unread,
   };
 }
 
@@ -533,6 +535,218 @@ export async function createMessage(
     body: message.body,
   });
   return recipient;
+}
+
+/* ------------------------------------------------------------------ */
+/* Conversations (messages about board posts)                           */
+/* ------------------------------------------------------------------ */
+
+/** A conversation is one board post between two students: "<postId>--<otherUserId>". */
+export function conversationKey(postId: string, otherId: string): string {
+  return `${postId}--${otherId}`;
+}
+
+export function parseConversationKey(key: string): { postId: string; otherId: string } | null {
+  const match = /^([\w-]{1,80}?)--([\w-]{1,80})$/.exec(key);
+  return match ? { postId: match[1], otherId: match[2] } : null;
+}
+
+type Person = Pick<User, "id" | "firstName" | "lastName" | "avatar" | "year" | "course">;
+
+const toPerson = (u: UserRow): Person => ({
+  id: u.id,
+  firstName: u.firstName,
+  lastName: u.lastName,
+  avatar: u.avatar ?? undefined,
+  year: u.year,
+  course: u.course,
+});
+
+export interface ConversationSummary {
+  key: string;
+  post: { id: string; title: string; removed: boolean };
+  other: Person;
+  last: { body: string; at: string; fromMe: boolean };
+  unread: number;
+}
+
+/** Messages between two different students about a post, one of them `me`. */
+const involves = (me: string) =>
+  and(
+    eq(messages.subjectKind, "post"),
+    isNotNull(messages.recipientId),
+    sql`${messages.senderId} <> ${messages.recipientId}`,
+    sql`(${messages.senderId} = ${me} or ${messages.recipientId} = ${me})`,
+  );
+
+/** The signed-in student's conversations, most recent first. */
+export async function getConversations(): Promise<{ conversations: ConversationSummary[]; asOf: string }> {
+  const me = (await getCurrentUser()).id;
+  const rows = await db
+    .select({ message: messages, title: boardPosts.title, removedAt: boardPosts.removedAt })
+    .from(messages)
+    .innerJoin(boardPosts, eq(boardPosts.id, messages.subjectId))
+    .where(involves(me))
+    .orderBy(desc(messages.createdAt))
+    .limit(500);
+
+  const byKey = new Map<string, { summary: Omit<ConversationSummary, "other">; otherId: string }>();
+  for (const { message: m, title, removedAt } of rows) {
+    const otherId = m.senderId === me ? m.recipientId! : m.senderId;
+    const key = conversationKey(m.subjectId, otherId);
+    let entry = byKey.get(key);
+    if (!entry) {
+      entry = {
+        otherId,
+        summary: {
+          key,
+          post: { id: m.subjectId, title, removed: removedAt !== null },
+          last: { body: m.body, at: m.createdAt.toISOString(), fromMe: m.senderId === me },
+          unread: 0,
+        },
+      };
+      byKey.set(key, entry);
+    }
+    if (m.recipientId === me && m.readAt === null) entry.summary.unread += 1;
+  }
+
+  const ids = [...new Set([...byKey.values()].map((e) => e.otherId))];
+  const people = ids.length ? await db.select().from(users).where(inArray(users.id, ids)) : [];
+  const personById = new Map(people.map((u) => [u.id, toPerson(u)]));
+  const conversations = [...byKey.values()].flatMap(({ summary, otherId }) => {
+    const other = personById.get(otherId);
+    return other ? [{ ...summary, other }] : [];
+  });
+  return { conversations, asOf: new Date().toISOString() };
+}
+
+export interface ConversationMessage {
+  id: string;
+  body: string;
+  at: string;
+  fromMe: boolean;
+}
+
+export interface Conversation {
+  key: string;
+  post: { id: string; title: string; rent: number; area: string; kind: BoardPostKind; removed: boolean; mine: boolean };
+  other: Person;
+  messages: ConversationMessage[];
+  asOf: string;
+}
+
+/** Only participants can open a conversation; anyone else (or a bad key) gets null. */
+export async function getConversation(key: string): Promise<Conversation | null> {
+  const parsed = parseConversationKey(key);
+  if (!parsed) return null;
+  const me = (await getCurrentUser()).id;
+  const { postId, otherId } = parsed;
+  if (otherId === me) return null;
+
+  const [post] = await db.select().from(boardPosts).where(eq(boardPosts.id, postId));
+  const [other] = await db.select().from(users).where(eq(users.id, otherId));
+  if (!post || !other) return null;
+  const rows = await db
+    .select()
+    .from(messages)
+    .where(
+      and(
+        eq(messages.subjectKind, "post"),
+        eq(messages.subjectId, postId),
+        sql`((${messages.senderId} = ${me} and ${messages.recipientId} = ${otherId}) or (${messages.senderId} = ${otherId} and ${messages.recipientId} = ${me}))`,
+      ),
+    )
+    .orderBy(asc(messages.createdAt))
+    .limit(500);
+  if (rows.length === 0) return null;
+
+  return {
+    key,
+    post: {
+      id: post.id,
+      title: post.title,
+      rent: post.rent,
+      area: post.area,
+      kind: post.kind,
+      removed: post.removedAt !== null,
+      mine: post.authorId === me,
+    },
+    other: toPerson(other),
+    messages: rows.map((m) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), fromMe: m.senderId === me })),
+    asOf: new Date().toISOString(),
+  };
+}
+
+/** Marks what `otherId` sent `userId` about the post as read. Returns the student's remaining unread count. */
+export async function markConversationRead(userId: string, postId: string, otherId: string): Promise<number> {
+  await db
+    .update(messages)
+    .set({ readAt: new Date() })
+    .where(
+      and(
+        eq(messages.subjectKind, "post"),
+        eq(messages.subjectId, postId),
+        eq(messages.senderId, otherId),
+        eq(messages.recipientId, userId),
+        isNull(messages.readAt),
+      ),
+    );
+  return unreadCount(userId);
+}
+
+export async function unreadCount(userId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: count() })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.recipientId, userId),
+        isNull(messages.readAt),
+        eq(messages.subjectKind, "post"),
+        sql`${messages.senderId} <> ${messages.recipientId}`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/**
+ * A reply inside an existing conversation. Returns the recipient and post
+ * title, or null when there is no such conversation for this sender.
+ */
+export async function createReply(
+  sender: User,
+  key: string,
+  body: string,
+): Promise<{ recipient: User; postTitle: string } | null> {
+  const parsed = parseConversationKey(key);
+  if (!parsed || parsed.otherId === sender.id) return null;
+  const { postId, otherId } = parsed;
+  const [existing] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.subjectKind, "post"),
+        eq(messages.subjectId, postId),
+        sql`((${messages.senderId} = ${sender.id} and ${messages.recipientId} = ${otherId}) or (${messages.senderId} = ${otherId} and ${messages.recipientId} = ${sender.id}))`,
+      ),
+    )
+    .limit(1);
+  if (!existing) return null;
+  const [[post], [other]] = await Promise.all([
+    db.select({ title: boardPosts.title }).from(boardPosts).where(eq(boardPosts.id, postId)),
+    db.select().from(users).where(eq(users.id, otherId)),
+  ]);
+  if (!post || !other) return null;
+  await db.insert(messages).values({
+    id: `msg_${randomUUID()}`,
+    senderId: sender.id,
+    subjectKind: "post",
+    subjectId: postId,
+    recipientId: otherId,
+    body,
+  });
+  return { recipient: toUser(other), postTitle: post.title };
 }
 
 /* ------------------------------------------------------------------ */

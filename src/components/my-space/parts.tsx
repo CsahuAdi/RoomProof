@@ -73,20 +73,24 @@ export function ChecklistProgress({ done, total }: { done: number; total: number
 }
 
 /** Mobile "Top App Header": small label, screen title and the profile button. */
-export function ScreenHeader({ label, title }: { label: string; title: string }) {
+/** `actions` sit before the profile button (Board puts Messages there). */
+export function ScreenHeader({ label, title, actions }: { label: string; title: string; actions?: ReactNode }) {
   return (
     <header className="flex items-center justify-between px-4 pt-4 pb-3 lg:hidden">
       <div className="flex flex-col gap-1">
         <p className="text-label text-muted">{label}</p>
         <h1 className="text-display">{title}</h1>
       </div>
-      <Link
-        href="/profile"
-        aria-label="Profile"
-        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface shadow-panel"
-      >
-        <Icon src="/icons/m/profile.svg" size={22} />
-      </Link>
+      <div className="flex items-center gap-2">
+        {actions}
+        <Link
+          href="/profile"
+          aria-label="Profile"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface shadow-panel"
+        >
+          <Icon src="/icons/m/profile.svg" size={22} />
+        </Link>
+      </div>
     </header>
   );
 }

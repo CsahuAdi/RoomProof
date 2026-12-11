@@ -198,19 +198,28 @@ export const reports = pgTable("reports", {
   createdAt: created(),
 });
 
-export const messages = pgTable("messages", {
-  id: text().primaryKey(),
-  senderId: text("sender_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  /** What the message is about: a board post (goes to its author) or a listing (goes to a current resident). */
-  subjectKind: text("subject_kind").$type<"post" | "listing">().notNull(),
-  subjectId: text("subject_id").notNull(),
-  /** Known for posts; for listings the team routes it to a verified resident. */
-  recipientId: text("recipient_id").references(() => users.id, { onDelete: "set null" }),
-  body: text().notNull(),
-  createdAt: created(),
-});
+export const messages = pgTable(
+  "messages",
+  {
+    id: text().primaryKey(),
+    senderId: text("sender_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** What the message is about: a board post (goes to its author) or a listing (goes to a current resident). */
+    subjectKind: text("subject_kind").$type<"post" | "listing">().notNull(),
+    subjectId: text("subject_id").notNull(),
+    /** Known for posts; for listings the team routes it to a verified resident. */
+    recipientId: text("recipient_id").references(() => users.id, { onDelete: "set null" }),
+    body: text().notNull(),
+    createdAt: created(),
+    /** When the recipient opened the conversation; null while unread. */
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("messages_recipient_idx").on(t.recipientId, t.readAt),
+    index("messages_subject_idx").on(t.subjectKind, t.subjectId),
+  ],
+);
 
 /** One pending sign-in code per email (hashed), replaced on every send. */
 export const signInCodes = pgTable("sign_in_codes", {

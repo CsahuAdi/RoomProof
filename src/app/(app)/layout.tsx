@@ -26,7 +26,10 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
       <OfflineBanner />
       {/* Bottom padding keeps content clear of the fixed mobile tab bar. */}
       <div className="pb-[calc(72px+env(safe-area-inset-bottom))] lg:pb-0">{children}</div>
-      <BottomNav />
+      {/* Reads the URL: routes whose URL isn't known at build time render it after load (they hide it anyway). */}
+      <Suspense fallback={null}>
+        <BottomNav />
+      </Suspense>
       <FlashToast />
     </>
   );

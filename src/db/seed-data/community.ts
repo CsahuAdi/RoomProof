@@ -121,3 +121,33 @@ export const previewReviewMeta: Record<string, Pick<ResidentReview, "stayed" | "
   r_nehru_1: { stayed: "1 year", date: "2026-09-30", helpful: 9 },
   r_andheri_1: { stayed: "2 years", date: "2026-12-05", helpful: 21 },
 };
+
+/** A demo conversation on Kunal's post: Aarav asked, Kunal's reply is still unread. */
+export const seedMessages: {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  postId: string;
+  body: string;
+  createdAt: string;
+  read: boolean;
+}[] = [
+  {
+    id: "msg_seed_1",
+    senderId: "u_aarav",
+    recipientId: "u_kunal",
+    postId: "p_irla_2bhk",
+    body: "Hi Kunal, is the room still available? I'm Aarav, 3rd yr Computer Engg. Could I see it this week?",
+    createdAt: "2026-12-11T08:40:00+05:30",
+    read: true,
+  },
+  {
+    id: "msg_seed_2",
+    senderId: "u_kunal",
+    recipientId: "u_aarav",
+    postId: "p_irla_2bhk",
+    body: "Hey Aarav, yes it is! Thursday after 5 works. The owner lives downstairs, so you can meet him too.",
+    createdAt: "2026-12-11T09:25:00+05:30",
+    read: false,
+  },
+];

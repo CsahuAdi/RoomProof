@@ -362,6 +362,30 @@ export function usePreference(pref: Preference): [boolean, (next: boolean) => vo
 }
 
 /* ------------------------------------------------------------------ */
+/* Unread messages (in memory; the server's count arrives with the shell) */
+/* ------------------------------------------------------------------ */
+
+let unread = 0;
+const unreadListeners = new Set<() => void>();
+
+export function setUnreadMessages(next: number) {
+  if (next === unread) return;
+  unread = next;
+  unreadListeners.forEach((l) => l());
+}
+
+export function useUnreadMessages(): number {
+  return useSyncExternalStore(
+    (l) => {
+      unreadListeners.add(l);
+      return () => unreadListeners.delete(l);
+    },
+    () => unread,
+    () => 0,
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /* Seeding from the server, signing out                                 */
 /* ------------------------------------------------------------------ */
 
@@ -397,7 +421,9 @@ export function seedViewer(state: ViewerState) {
     // Storage disabled: nothing of another student's can be on this device.
   }
   if (owner !== state.userId) {
-    clearDeviceData();
+    // Another student's data is on this device: drop it. With no owner yet (first
+    // load, or after sign-out already cleared), keep what this session just did.
+    if (owner !== null) clearDeviceData();
     try {
       window.localStorage.setItem(OWNER_KEY, state.userId);
     } catch {
@@ -411,6 +437,7 @@ export function seedViewer(state: ViewerState) {
   mergeRecord(visitsStore, Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])), asOf);
   mergeSet(helpfulStore, state.helpfulIds, asOf);
   mergeRecord(prefsStore, state.preferences, asOf);
+  setUnreadMessages(state.unreadMessages);
 }
 
 const ALL_STORES = [savedStore, compareStore, compareNote, notesStore, stagesStore, visitsStore, helpfulStore, prefsStore];
@@ -430,4 +457,5 @@ export function clearDeviceData() {
     // Storage disabled: only the in-memory copies exist.
   }
   ALL_STORES.forEach((store) => store.forget());
+  setUnreadMessages(0);
 }

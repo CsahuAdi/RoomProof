@@ -12,9 +12,19 @@ import {
   type NewPostErrors,
   type NewPostInput,
 } from "@/lib/board";
-import { TAGS, createBoardPost, createListingReport, createMessage, getActionUser, removeBoardPost } from "@/lib/data";
+import {
+  TAGS,
+  createBoardPost,
+  createListingReport,
+  createMessage,
+  createReply,
+  getActionUser,
+  markConversationRead,
+  parseConversationKey,
+  removeBoardPost,
+} from "@/lib/data";
 import { sendEmail } from "@/lib/mailer";
-import type { BoardPost } from "@/lib/types";
+import type { BoardPost, User } from "@/lib/types";
 
 const SIGNED_OUT = "Your session ended. Sign in again to continue.";
 
@@ -110,19 +120,42 @@ export async function sendMessage(input: { subject: MessageSubject; text: string
   if (!recipient) return { ok: false, error: "That post or listing is no longer available." };
   if (recipient.user?.id === user.id) return { ok: true };
 
-  if (recipient.user?.email) {
-    const sender = [user.firstName, user.lastName].filter(Boolean).join(" ");
-    try {
-      await sendEmail({
-        to: recipient.user.email,
-        subject: `RoomProof: ${sender} about "${recipient.subject}"`,
-        text: `${text}\n\n— ${[sender, user.year, user.course].filter(Boolean).join(", ")}\nReply to this email to answer ${user.firstName} directly.`,
-        replyTo: user.email,
-      });
-    } catch (error) {
-      // The message is stored either way; a failed email is only logged.
-      console.error("Message email failed", error);
-    }
-  }
+  if (recipient.user) await emailMessage(user, recipient.user, recipient.subject, text);
   return { ok: true };
+}
+
+/** Best-effort email copy of a message; it is stored either way and shows in Messages. */
+async function emailMessage(from: User, to: User, subject: string, text: string) {
+  const sender = [from.firstName, from.lastName].filter(Boolean).join(" ");
+  try {
+    await sendEmail({
+      to: to.email,
+      subject: `RoomProof: ${sender} about "${subject}"`,
+      text: `${text}\n\n— ${[sender, from.year, from.course].filter(Boolean).join(", ")}\nReply in RoomProof Messages, or reply to this email to answer ${from.firstName} directly.`,
+      replyTo: from.email,
+    });
+  } catch (error) {
+    console.error("Message email failed", error);
+  }
+}
+
+export async function replyToConversation(input: { key: string; text: string }): Promise<SimpleResult> {
+  const user = await getActionUser();
+  if (!user) return { ok: false, error: SIGNED_OUT };
+  const text = String(input.text ?? "").trim();
+  if (text.length < 1) return { ok: false, error: "Write a message first." };
+  if (text.length > MESSAGE_MAX) return { ok: false, error: `Keep it under ${MESSAGE_MAX} characters.` };
+  const sent = await createReply(user, String(input.key), text);
+  if (!sent) return { ok: false, error: "This conversation isn't available." };
+  await emailMessage(user, sent.recipient, sent.postTitle, text);
+  return { ok: true };
+}
+
+export type ReadResult = { ok: true; unread: number } | { ok: false };
+
+export async function markRead(key: string): Promise<ReadResult> {
+  const user = await getActionUser();
+  const parsed = parseConversationKey(String(key));
+  if (!user || !parsed) return { ok: false };
+  return { ok: true, unread: await markConversationRead(user.id, parsed.postId, parsed.otherId) };
 }

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ContextHeader, roundIconButton } from "@/components/shell/context-header";
 import { Avatar } from "@/components/ui/avatar";
+import { UnreadCount } from "@/components/messages/messages-link";
 import { StatusBadge } from "@/components/ui/badges";
 import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -93,6 +94,9 @@ function MobileProfile({ user }: Props) {
           <MenuLink href="/profile/posts" icon="/icons/m/posts.svg">
             My posts
           </MenuLink>
+          <MenuLink href="/messages" icon="/icons/m/chat.svg" extra={<UnreadCount />}>
+            Messages
+          </MenuLink>
           <MenuLink href="/saved" icon="/icons/m/heart-outline.svg">
             Saved
           </MenuLink>
@@ -138,7 +142,7 @@ function MenuCard({ label, children }: { label: string; children: React.ReactNod
 
 const menuRow = "flex min-h-12 w-full items-center justify-between px-4 py-[14px] text-left text-body hover:bg-canvas";
 
-function MenuLink({ href, icon, children }: { href: string; icon: string; children: string }) {
+function MenuLink({ href, icon, children, extra }: { href: string; icon: string; children: string; extra?: ReactNode }) {
   return (
     <li>
       <Link href={href} className={menuRow}>
@@ -146,7 +150,10 @@ function MenuLink({ href, icon, children }: { href: string; icon: string; childr
           <Icon src={icon} size={20} />
           {children}
         </span>
-        <Icon src="/icons/m/chevron-right.svg" size={20} />
+        <span className="flex items-center gap-2">
+          {extra}
+          <Icon src="/icons/m/chevron-right.svg" size={20} />
+        </span>
       </Link>
     </li>
   );
