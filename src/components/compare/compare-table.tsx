@@ -26,7 +26,7 @@ export function CompareTable({ items, asOf }: { items: ListingWithDetail[]; asOf
             </th>
             {items.map(({ listing, detail }, i) => (
               <th key={listing.id} scope="col" className="border-l border-line py-2 pr-2 pl-[9px] align-top lg:p-4 lg:pl-[17px]">
-                <Link href={`/listings/${listing.slug}`} className="group flex flex-col gap-1 lg:gap-0">
+                <Link href={`/listings/${listing.slug}`} prefetch className="group flex flex-col gap-1 lg:gap-0">
                   <span className="text-label text-brand lg:hidden">Option {optionLetter(i)}</span>
                   <span className="text-label leading-[15px] text-ink group-hover:underline lg:hidden">{detail.shortName}</span>
                   <span className="hidden text-section text-ink group-hover:underline lg:block">{listing.name}</span>

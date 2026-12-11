@@ -148,6 +148,8 @@ export interface UserPipeline {
 /** Everything the device mirrors for the signed-in student. */
 export interface ViewerState {
   userId: string;
+  /** Server time (ms) the state was read; device changes confirmed after it win over it. */
+  asOf: number;
   pipeline: UserPipeline;
   /** Reviews this student marked helpful. */
   helpfulIds: string[];

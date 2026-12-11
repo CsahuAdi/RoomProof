@@ -285,6 +285,7 @@ export async function getActionUser(): Promise<User | null> {
 /** Everything the device mirrors for the signed-in student: shortlist, notes, visits, votes, settings. */
 export async function getViewerState(): Promise<ViewerState> {
   const user = await getCurrentUser();
+  const asOf = Date.now();
   const [rows, visitRows, votes, [prefs]] = await Promise.all([
     db.select().from(shortlist).where(eq(shortlist.userId, user.id)).orderBy(asc(shortlist.savedAt)),
     db.select().from(visits).where(eq(visits.userId, user.id)),
@@ -310,6 +311,7 @@ export async function getViewerState(): Promise<ViewerState> {
   };
   return {
     userId: user.id,
+    asOf,
     pipeline,
     helpfulIds: votes.map((v) => v.id),
     preferences: { vacancyAlerts: prefs?.vacancyAlerts ?? true },

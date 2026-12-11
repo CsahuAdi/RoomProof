@@ -66,7 +66,7 @@ export function SavedCard({ entry, asOf, onNote }: { entry: SpaceEntry; asOf: st
             <VerifiedBadge listing={listing} asOf={asOf} className="ml-auto" />
           </div>
           <h2 className="text-section">
-            <Link href={`/listings/${listing.slug}`} className="after:absolute after:inset-0 after:rounded-md">
+            <Link href={`/listings/${listing.slug}`} prefetch className="after:absolute after:inset-0 after:rounded-md">
               {listing.name}
             </Link>
           </h2>
@@ -133,7 +133,7 @@ export function DesktopSpaceCard({
             <VerifiedBadge listing={listing} asOf={asOf} className="ml-auto" />
           </div>
           <h2 className="text-section">
-            <Link href={`/listings/${listing.slug}`} className="hover:underline">
+            <Link href={`/listings/${listing.slug}`} prefetch className="hover:underline">
               {listing.name}
             </Link>
           </h2>

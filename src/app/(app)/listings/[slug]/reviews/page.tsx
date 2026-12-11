@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { FlowLayout } from "@/components/community/flow-layout";
+import { FlowSkeleton } from "@/components/community/flow-skeleton";
 import { AskResidentButton, CategoryRatings, ReviewList } from "@/components/community/reviews";
 import { getListing, getListingReviews, getListingSlugs, getReviewVotes } from "@/lib/data";
 import type { ResidentReview } from "@/lib/types";
@@ -21,7 +22,15 @@ async function LiveReviewList({ slug, reviews, total }: { slug: string; reviews:
 }
 
 /** Resident reviews (Figma 1:1160). */
-export default async function Page({ params }: PageProps<"/listings/[slug]/reviews">) {
+export default function Page({ params }: PageProps<"/listings/[slug]/reviews">) {
+  return (
+    <Suspense fallback={<FlowSkeleton title="Resident reviews" />}>
+      <Reviews params={params} />
+    </Suspense>
+  );
+}
+
+async function Reviews({ params }: { params: PageProps<"/listings/[slug]/reviews">["params"] }) {
   const { slug } = await params;
   const data = await getListingReviews(slug);
   if (!data) notFound();

@@ -18,11 +18,12 @@ import { CHECKLIST, MAX_VISIT_PHOTOS } from "@/lib/visits";
  * the screen first; these persist the change for the signed-in student.
  */
 
-export type SyncResult = { ok: true } | { ok: false; error: string };
+/** `at`: server time of the write, so the device can tell it from older snapshots. */
+export type SyncResult = { ok: true; at: number } | { ok: false; error: string };
 
 const SIGNED_OUT: SyncResult = { ok: false, error: "Your session ended. Sign in again to keep your changes." };
 const NOT_FOUND: SyncResult = { ok: false, error: "That place is no longer listed." };
-const ok: SyncResult = { ok: true };
+const ok = (): SyncResult => ({ ok: true, at: Date.now() });
 
 const isId = (value: unknown): value is string => typeof value === "string" && /^[\w-]{1,80}$/.test(value);
 
@@ -30,7 +31,7 @@ export async function syncSaved(listingId: string, saved: boolean): Promise<Sync
   const user = await getActionUser();
   if (!user) return SIGNED_OUT;
   if (!isId(listingId)) return NOT_FOUND;
-  return (await setSavedRecord(user.id, listingId, Boolean(saved))) ? ok : NOT_FOUND;
+  return (await setSavedRecord(user.id, listingId, Boolean(saved))) ? ok() : NOT_FOUND;
 }
 
 const STAGES: readonly ManualStage[] = ["contacted", "rejected"];
@@ -39,7 +40,7 @@ export async function syncStage(listingId: string, stage: ManualStage | null): P
   const user = await getActionUser();
   if (!user) return SIGNED_OUT;
   if (!isId(listingId) || (stage !== null && !STAGES.includes(stage))) return NOT_FOUND;
-  return (await setStageRecord(user.id, listingId, stage)) ? ok : NOT_FOUND;
+  return (await setStageRecord(user.id, listingId, stage)) ? ok() : NOT_FOUND;
 }
 
 const NOTE_LIMIT = 500;
@@ -49,7 +50,7 @@ export async function syncNote(listingId: string, note: string): Promise<SyncRes
   if (!user) return SIGNED_OUT;
   if (!isId(listingId)) return NOT_FOUND;
   const text = String(note ?? "").slice(0, NOTE_LIMIT);
-  return (await setNoteRecord(user.id, listingId, text)) ? ok : NOT_FOUND;
+  return (await setNoteRecord(user.id, listingId, text)) ? ok() : NOT_FOUND;
 }
 
 const CHECK_IDS = new Set<string>(CHECKLIST.map((c) => c.id));
@@ -74,7 +75,7 @@ export async function syncVisit(visit: Visit): Promise<SyncResult> {
     checked: [...new Set(checked)],
     photos,
   });
-  return saved ? ok : NOT_FOUND;
+  return saved ? ok() : NOT_FOUND;
 }
 
 export async function syncHelpful(reviewId: string, helpful: boolean): Promise<SyncResult> {
@@ -83,12 +84,12 @@ export async function syncHelpful(reviewId: string, helpful: boolean): Promise<S
   if (!isId(reviewId)) return { ok: false, error: "That review is no longer available." };
   // Counts are read live (getReviewVotes), so there is no cache to refresh.
   const slug = await setHelpful(user.id, reviewId, Boolean(helpful));
-  return slug ? ok : { ok: false, error: "That review is no longer available." };
+  return slug ? ok() : { ok: false, error: "That review is no longer available." };
 }
 
 export async function syncVacancyAlerts(on: boolean): Promise<SyncResult> {
   const user = await getActionUser();
   if (!user) return SIGNED_OUT;
   await setVacancyAlerts(user.id, Boolean(on));
-  return ok;
+  return ok();
 }

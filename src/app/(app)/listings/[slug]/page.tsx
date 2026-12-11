@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { CostAside, GettingToCollegePanel, ReviewsPanel, RulesPanel } from "@/components/listing/desktop-sections";
 import { DesktopGallery, MobilePhoto } from "@/components/listing/gallery";
+import { ListingSkeleton } from "@/components/listing/listing-skeleton";
 import { MobileActionBar } from "@/components/listing/listing-actions";
 import {
   HighlightsCard,
@@ -48,7 +50,23 @@ const TABS = [
   { id: "rules", label: "Rules" },
 ];
 
-export default async function ListingPage({ params }: PageProps<"/listings/[slug]">) {
+type Params = PageProps<"/listings/[slug]">["params"];
+
+/**
+ * The slug is read inside Suspense so every listing link shares one prefetched
+ * shell; cards prefetch their own listing on top of it (`prefetch={true}`).
+ */
+export default function ListingPage({ params }: PageProps<"/listings/[slug]">) {
+  return (
+    <div>
+      <Suspense fallback={<ListingSkeleton />}>
+        <Listing params={params} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function Listing({ params }: { params: Params }) {
   const data = await getListingPage((await params).slug);
   if (!data) notFound();
   const { listing, detail, asOf } = data;
@@ -60,7 +78,7 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
   );
 
   return (
-    <div>
+    <>
       <ContextHeader
         start={
           <Link href="/" aria-label="Back to Discover" className={roundIconButton}>
@@ -160,6 +178,6 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
       </main>
 
       <MobileActionBar id={listing.id} name={listing.name} slug={listing.slug} />
-    </div>
+    </>
   );
 }

@@ -47,6 +47,21 @@ server refuses to send codes until the key and `EMAIL_FROM` are set. The seeded 
 | `npm run db:seed` | Resets the demo data; refuses in production unless run with `-- --force` |
 | `npm run db:studio` | Opens Drizzle Studio |
 
+## Tests
+
+End-to-end tests (Playwright, in `e2e/`) drive a production build against the seeded database.
+Each run re-seeds the data. Sign-in emails go to a local mail sink (`e2e/mail-sink.mjs`), so the tests
+read real codes without sending mail. They use the installed Google Chrome.
+
+```bash
+npm run db:up && npm run db:migrate   # once
+npm run build                         # the tests start `next start` on :3100
+npm run test:e2e
+```
+
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, build and these tests on every pull request
+and push to `main`, against a PostgreSQL service container.
+
 ## Stack
 
 - Next.js 16 (App Router, Cache Components, `experimental.useOffline`), React 19, TypeScript

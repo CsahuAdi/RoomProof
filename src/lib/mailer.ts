@@ -37,7 +37,8 @@ export async function sendEmail(email: Email): Promise<void> {
     }
     throw new EmailNotConfiguredError();
   }
-  const response = await fetch("https://api.resend.com/emails", {
+  // RESEND_API_URL points end-to-end tests at a local mail sink (e2e/mail-sink.mjs).
+  const response = await fetch(process.env.RESEND_API_URL || "https://api.resend.com/emails", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,

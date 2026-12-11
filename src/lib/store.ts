@@ -125,12 +125,21 @@ const bump = (key: string, by: 1 | -1) => {
   if (next > 0) inFlight.set(key, next);
   else inFlight.delete(key);
 };
-const isPending = (store: string, id: string) => inFlight.has(`${store}:${id}`);
+/** Server time of the last confirmed write per "store:id". */
+const confirmedAt = new Map<string, number>();
+
+/** True when the device's value is newer than a server snapshot taken at `asOf`. */
+const deviceWins = (store: string, id: string, asOf: number) => {
+  const key = `${store}:${id}`;
+  return inFlight.has(key) || (confirmedAt.get(key) ?? 0) >= asOf;
+};
 
 async function send(key: string, run: () => Promise<SyncResult>): Promise<SyncResult> {
   bump(key, 1);
   try {
-    return await run();
+    const result = await run();
+    if (result.ok) confirmedAt.set(key, Math.max(confirmedAt.get(key) ?? 0, result.at));
+    return result;
   } catch {
     return { ok: false, error: OFFLINE };
   } finally {
@@ -302,7 +311,7 @@ export function updateVisit(fallback: Visit, patch: Partial<Omit<Visit, "listing
   visitsStore.set(id, { ...current, ...patch });
   sendLater(`visits:${id}`, async () => {
     const visit = visitsStore.read()[id];
-    return visit ? syncVisit(visit) : { ok: true };
+    return visit ? syncVisit(visit) : { ok: true, at: 0 };
   });
 }
 
@@ -358,19 +367,22 @@ export function usePreference(pref: Preference): [boolean, (next: boolean) => vo
 
 const OWNER_KEY = `${PREFIX}owner`;
 
-/** Server ids, except where this device has a change on its way (keeps the device's answer for those). */
-function mergeSet(store: PersistedSet, serverIds: readonly string[]) {
+/**
+ * Server ids, except where this device changed an id after the snapshot (a
+ * change still on its way, or confirmed later): the device's answer stands there.
+ */
+function mergeSet(store: PersistedSet, serverIds: readonly string[], asOf: number) {
   const local = store.read();
-  const keep = (id: string) => (isPending(store.name, id) ? local.includes(id) : serverIds.includes(id));
+  const keep = (id: string) => (deviceWins(store.name, id, asOf) ? local.includes(id) : serverIds.includes(id));
   const next = [...serverIds.filter(keep), ...local.filter((id) => !serverIds.includes(id) && keep(id))];
   if (next.length !== local.length || next.some((id, i) => id !== local[i])) store.write(next);
 }
 
-function mergeRecord<T>(store: PersistedRecord<T>, server: Readonly<Record<string, T>>) {
+function mergeRecord<T>(store: PersistedRecord<T>, server: Readonly<Record<string, T>>, asOf: number) {
   const local = store.read();
   const next: Record<string, T> = {};
   for (const id of new Set([...Object.keys(server), ...Object.keys(local)])) {
-    const value = isPending(store.name, id) ? local[id] : server[id];
+    const value = deviceWins(store.name, id, asOf) ? local[id] : server[id];
     if (value !== undefined) next[id] = value;
   }
   if (JSON.stringify(next) !== JSON.stringify(local)) store.write(next);
@@ -392,13 +404,13 @@ export function seedViewer(state: ViewerState) {
       // Ignore.
     }
   }
-  const { pipeline } = state;
-  mergeSet(savedStore, pipeline.savedIds);
-  mergeRecord(notesStore, pipeline.notes);
-  mergeRecord(stagesStore, pipeline.stages);
-  mergeRecord(visitsStore, Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])));
-  mergeSet(helpfulStore, state.helpfulIds);
-  mergeRecord(prefsStore, state.preferences);
+  const { pipeline, asOf } = state;
+  mergeSet(savedStore, pipeline.savedIds, asOf);
+  mergeRecord(notesStore, pipeline.notes, asOf);
+  mergeRecord(stagesStore, pipeline.stages, asOf);
+  mergeRecord(visitsStore, Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])), asOf);
+  mergeSet(helpfulStore, state.helpfulIds, asOf);
+  mergeRecord(prefsStore, state.preferences, asOf);
 }
 
 const ALL_STORES = [savedStore, compareStore, compareNote, notesStore, stagesStore, visitsStore, helpfulStore, prefsStore];
@@ -408,6 +420,7 @@ export function clearDeviceData() {
   timers.forEach((timer) => clearTimeout(timer));
   timers.clear();
   inFlight.clear();
+  confirmedAt.clear();
   try {
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith(PREFIX)) window.localStorage.removeItem(key);
