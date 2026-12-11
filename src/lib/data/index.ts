@@ -367,6 +367,15 @@ export async function saveVisit(userId: string, visit: Omit<Visit, "photoCountEx
   return true;
 }
 
+/** Saves the student's name, year and course. Returns the updated student. */
+export async function updateProfile(
+  userId: string,
+  profile: Pick<User, "firstName" | "lastName" | "year" | "course">,
+): Promise<User | null> {
+  const [row] = await db.update(users).set(profile).where(eq(users.id, userId)).returning();
+  return row ? toUser(row) : null;
+}
+
 export async function setVacancyAlerts(userId: string, on: boolean) {
   await db.update(users).set({ vacancyAlerts: on }).where(eq(users.id, userId));
 }

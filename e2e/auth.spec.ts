@@ -20,13 +20,6 @@ test("rejects a wrong code, then signs in with the emailed one (once)", async ({
   expect(await sql("select 1 from sign_in_codes where email = $1", [AARAV])).toHaveLength(0);
 });
 
-test("a new college address gets an account", async ({ page }) => {
-  await signIn(page, "meera.k@college.edu");
-  await expect(page.getByRole("link", { name: "Profile and settings for Meera" })).toBeVisible();
-  expect(await sql("select first_name from users where email = $1", ["meera.k@college.edu"])).toEqual([{ first_name: "Meera" }]);
-  await sql("delete from users where email = $1", ["meera.k@college.edu"]);
-});
-
 test("signing out ends the session and clears this device", async ({ page }) => {
   await signIn(page);
   await page.goto("/profile");

@@ -36,6 +36,11 @@ function ProfileAvatar({ user, size }: { user: User; size: 64 | 80 }) {
   return <Avatar user={user} size={size} className="border border-line" />;
 }
 
+/** "3rd yr · Computer Engg", or what there is of it. */
+function studyLine(user: User) {
+  return [user.year, user.course].filter(Boolean).join(" · ");
+}
+
 function VerifiedStudent() {
   return (
     <StatusBadge tone="success" className="self-start">
@@ -74,10 +79,13 @@ function MobileProfile({ user }: Props) {
             <h2 className="text-section">
               {user.firstName} {user.lastName}
             </h2>
-            <p className="text-body text-muted">
-              {user.year} · {user.course}
-            </p>
-            <VerifiedStudent />
+            <p className="text-body text-muted">{studyLine(user) || "Add your year and course"}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <VerifiedStudent />
+              <Link href="/profile/details" className="text-label text-brand hover:underline">
+                Edit details
+              </Link>
+            </div>
           </div>
         </section>
 
@@ -176,11 +184,12 @@ function DesktopProfile({ user }: Props) {
           <h2 className="text-section">
             {user.firstName} {user.lastName}
           </h2>
-          <p className="text-body text-muted">
-            {user.year} · {user.course} · {user.email}
-          </p>
+          <p className="text-body text-muted">{[studyLine(user), user.email].filter(Boolean).join(" · ")}</p>
           <VerifiedStudent />
         </div>
+        <Link href="/profile/details" className={buttonClasses({ variant: "secondary", className: "ml-auto shrink-0 px-[17px]" })}>
+          Edit details
+        </Link>
       </section>
 
       <section aria-label="Settings" className="divide-y divide-line overflow-clip rounded-md border border-line bg-surface shadow-card-desktop">

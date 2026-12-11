@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { collegeEmailError, normaliseEmail } from "@/lib/college-email";
+import { profileComplete } from "@/lib/profile";
 import { CODE_MAX_ATTEMPTS, CODE_TTL_MINUTES, discardSignInCode, issueSignInCode, verifySignInCode } from "@/lib/data";
 import { EmailNotConfiguredError, devMailbox, sendEmail } from "@/lib/mailer";
 import { endSession, startSession } from "@/lib/session";
@@ -88,7 +89,9 @@ export async function signIn(prev: SignInState, formData: FormData): Promise<Sig
 
   await startSession(result.user.id);
   (await cookies()).set(ONBOARDED_COOKIE, "1", { sameSite: "lax", path: "/", maxAge: 365 * 86_400 });
-  redirect(safeNext(String(formData.get("next") ?? "")));
+  const next = safeNext(String(formData.get("next") ?? ""));
+  // New students add their year and course first; classmates see them on posts.
+  redirect(profileComplete(result.user) ? next : `/profile/details?setup=1&next=${encodeURIComponent(next)}`);
 }
 
 export async function signOut() {
