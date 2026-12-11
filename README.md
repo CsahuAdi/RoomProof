@@ -38,6 +38,7 @@ that email students who saved the listing when beds open up.
 | `DATABASE_URL` | always | PostgreSQL connection string |
 | `SESSION_SECRET` | production | Signs the session cookie and hashes sign-in codes |
 | `RESEND_API_KEY`, `EMAIL_FROM` | production | Sign-in codes and board messages by email |
+| `NEXT_PUBLIC_DEMO_MODE` | optional | `1` on a demo deployment without email: sign-in codes show on screen, so anyone can sign in as anyone |
 | `APP_URL` | optional | Public address, for links in vacancy alert emails |
 | `PILOT_CAMPUS_ID` | optional | Which campus the app serves when there are several |
 
@@ -50,6 +51,14 @@ that email students who saved the listing when beds open up.
 | `npm run db:seed` | Resets the demo data; refuses in production unless run with `-- --force` |
 | `npm run db:studio` | Opens Drizzle Studio |
 | `npm run team:add -- <email> [--remove]` | Gives a signed-up account access to the verification console |
+
+## Deploy (demo, Vercel + Neon)
+
+1. Import the GitHub repo in Vercel.
+2. In the project's **Storage** tab, add a **Neon** Postgres database; it sets `DATABASE_URL`.
+3. Add `SESSION_SECRET` (see `.env.example`) and `NEXT_PUBLIC_DEMO_MODE=1`. To email codes instead,
+   set `RESEND_API_KEY` and `EMAIL_FROM` from a verified Resend domain and leave demo mode off.
+4. Deploy. `vercel.json` runs the migrations, seeds the demo data if the database is empty, and builds.
 
 ## Tests
 

@@ -17,9 +17,12 @@ export function emailConfigured(): boolean {
   return Boolean(process.env.RESEND_API_KEY);
 }
 
-/** True when codes may be shown on screen instead of emailed (local development only). */
+/**
+ * True when codes may be shown on screen instead of emailed: local development,
+ * or a demo deployment (NEXT_PUBLIC_DEMO_MODE=1) where anyone may sign in as anyone.
+ */
 export function devMailbox(): boolean {
-  return !emailConfigured() && process.env.NODE_ENV !== "production";
+  return !emailConfigured() && (process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEMO_MODE === "1");
 }
 
 export class EmailNotConfiguredError extends Error {

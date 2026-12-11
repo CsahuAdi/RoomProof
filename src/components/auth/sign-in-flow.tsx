@@ -39,6 +39,9 @@ function ResendButton({ disabled }: { disabled: boolean }) {
  * note pinned to the bottom. Desktop (Figma "Desktop/Sign-in card" 78:1910):
  * one card holding heading, form and the privacy note.
  */
+/** A demo deployment: codes appear on screen and the seeded accounts are suggested. */
+const DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === "1";
+
 export function SignInFlow({ className }: { className?: string }) {
   const [state, action, pending] = useActionState<SignInState, FormData>(signIn, { step: "email", email: "" });
   const next = useNextPath();
@@ -90,6 +93,7 @@ export function SignInFlow({ className }: { className?: string }) {
               placeholder="yourname@college.edu"
               defaultValue={state.email}
               error={state.error}
+              hint={DEMO ? "Demo: sign in as aarav.m@college.edu (student) or team@college.edu (verification team)." : undefined}
               required
             />
             <Button type="submit" name="intent" value="send" disabled={pending} className="w-full">
@@ -123,7 +127,7 @@ function CodeStep({ state, pending }: { state: SignInState; pending: boolean }) 
         placeholder="••••••"
         autoFocus
         error={state.error}
-        hint={state.notice ?? (state.demoCode ? `Development server: email isn't set up, so your code is ${state.demoCode}.` : undefined)}
+        hint={state.notice ?? (state.demoCode ? `${DEMO ? "Demo" : "Development server"}: email isn't set up, so your code is ${state.demoCode}.` : undefined)}
         className="[&_input]:tracking-[0.3em]"
       />
       <Button type="submit" name="intent" value="verify" disabled={pending} className="w-full">

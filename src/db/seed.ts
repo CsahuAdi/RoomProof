@@ -17,7 +17,9 @@ import { pipeline } from "./seed-data/pipeline";
 
 loadEnvConfig(process.cwd());
 
-if (process.env.NODE_ENV === "production" && !process.argv.includes("--force")) {
+// --if-empty seeds only a database with no listings yet (the first deploy of a demo), so it's safe anywhere.
+const ifEmpty = process.argv.includes("--if-empty");
+if (process.env.NODE_ENV === "production" && !process.argv.includes("--force") && !ifEmpty) {
   console.error("Refusing to seed a production database (pass --force if you really mean it).");
   process.exit(1);
 }
@@ -37,6 +39,15 @@ async function main() {
   const at = (iso: string) => new Date(Date.parse(iso) + shiftMs);
   const atIso = (iso: string) => at(iso).toISOString();
   const day = (ymd: string) => new Date(Date.parse(`${ymd}T00:00:00Z`) + shiftDays * DAY).toISOString().slice(0, 10);
+
+  if (ifEmpty) {
+    const [{ n }] = (await db.execute(sql`select count(*)::int as n from listings`)).rows as { n: number }[];
+    if (n > 0) {
+      console.log(`Database already has ${n} listings; not seeding.`);
+      await pool.end();
+      return;
+    }
+  }
 
   const seededUserIds = users.map((u) => u.id);
 
