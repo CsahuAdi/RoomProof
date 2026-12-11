@@ -3,7 +3,7 @@ import "server-only";
 import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { db, schema } from "@/db";
 import { authorTag } from "@/lib/board";
@@ -64,6 +64,7 @@ function toUser(row: UserRow): User {
     year: row.year,
     course: row.course,
     email: row.email,
+    role: row.role,
   };
 }
 
@@ -535,6 +536,115 @@ export async function createMessage(
     body: message.body,
   });
   return recipient;
+}
+
+/* ------------------------------------------------------------------ */
+/* Verification team                                                    */
+/* ------------------------------------------------------------------ */
+
+/** The signed-in team member; anyone else gets a 404 (the console isn't advertised). */
+export async function getTeamUser(): Promise<User> {
+  const user = await getCurrentUser();
+  if (user.role !== "team") notFound();
+  return user;
+}
+
+export interface TeamReport {
+  id: string;
+  listing: { id: string; slug: string; name: string };
+  reason: ReportReason;
+  note: string;
+  photo: string | null;
+  reporter: string;
+  createdAt: string;
+  resolution: "fixed" | "dismissed" | null;
+  resolvedAt: string | null;
+}
+
+/** Open reports oldest first, then the last few resolved ones. */
+export async function getTeamReports(): Promise<{ open: TeamReport[]; recent: TeamReport[]; asOf: string }> {
+  await getTeamUser();
+  const base = () =>
+    db
+      .select({ report: reports, card: listings.card, slug: listings.slug, reporter: users.firstName, reporterLast: users.lastName })
+      .from(reports)
+      .innerJoin(listings, eq(listings.id, reports.listingId))
+      .innerJoin(users, eq(users.id, reports.userId));
+  const [openRows, recentRows] = await Promise.all([
+    base().where(eq(reports.status, "open")).orderBy(asc(reports.createdAt)).limit(200),
+    base().where(eq(reports.status, "resolved")).orderBy(desc(reports.resolvedAt)).limit(10),
+  ]);
+  const toReport = (r: (typeof openRows)[number]): TeamReport => ({
+    id: r.report.id,
+    listing: { id: r.report.listingId, slug: r.slug, name: r.card.name },
+    reason: r.report.reason,
+    note: r.report.note,
+    photo: r.report.photo,
+    reporter: [r.reporter, r.reporterLast].filter(Boolean).join(" "),
+    createdAt: r.report.createdAt.toISOString(),
+    resolution: r.report.resolution ?? null,
+    resolvedAt: r.report.resolvedAt?.toISOString() ?? null,
+  });
+  return { open: openRows.map(toReport), recent: recentRows.map(toReport), asOf: new Date().toISOString() };
+}
+
+/** Closes an open report. Returns false when it was already closed or doesn't exist. */
+export async function resolveReport(teamUserId: string, reportId: string, resolution: "fixed" | "dismissed"): Promise<boolean> {
+  const rows = await db
+    .update(reports)
+    .set({ status: "resolved", resolution, resolvedBy: teamUserId, resolvedAt: new Date() })
+    .where(and(eq(reports.id, reportId), eq(reports.status, "open")))
+    .returning({ id: reports.id });
+  return rows.length > 0;
+}
+
+export interface ListingCheckResult {
+  listing: Listing;
+  previousCount: number;
+}
+
+/**
+ * Records a re-check of a listing: the beds or rooms free now, and (when
+ * the team visited) today's verification date. Returns null for an unknown listing.
+ */
+export async function recordListingCheck(
+  listingId: string,
+  check: { vacancyCount: number; verifiedToday: boolean },
+): Promise<ListingCheckResult | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.select().from(listings).where(eq(listings.id, listingId)).for("update");
+    if (!row) return null;
+    const now = new Date();
+    const todayIST = new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+    const card = {
+      ...row.card,
+      vacancy: { ...row.card.vacancy, count: check.vacancyCount },
+      vacancyConfirmedAt: now.toISOString(),
+      ...(check.verifiedToday ? { verifiedOn: todayIST } : {}),
+    };
+    const [updated] = await tx.update(listings).set({ card, updatedAt: now }).where(eq(listings.id, listingId)).returning();
+    return { listing: toListing(updated), previousCount: row.card.vacancy.count };
+  });
+}
+
+/** Students who saved the listing and want vacancy alerts. */
+export async function vacancyAlertRecipients(listingId: string): Promise<User[]> {
+  const rows = await db
+    .select({ user: users })
+    .from(shortlist)
+    .innerJoin(users, eq(users.id, shortlist.userId))
+    .where(and(eq(shortlist.listingId, listingId), isNotNull(shortlist.savedAt), eq(users.vacancyAlerts, true)));
+  return rows.map((r) => toUser(r.user));
+}
+
+/** Open report counts per listing, for the console's listing list. */
+export async function openReportCounts(): Promise<Record<string, number>> {
+  const rows = await db
+    .select({ listingId: reports.listingId, n: count() })
+    .from(reports)
+    .where(eq(reports.status, "open"))
+    .groupBy(reports.listingId);
+  return Object.fromEntries(rows.map((r) => [r.listingId, r.n]));
 }
 
 /* ------------------------------------------------------------------ */

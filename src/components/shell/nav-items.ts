@@ -25,6 +25,7 @@ const FOCUSED_ROUTES = [
   /^\/profile(\/.*)?$/,
   /^\/safety$/,
   /^\/messages(\/.*)?$/,
+  /^\/team$/,
 ];
 
 export function isFocusedFlow(pathname: string): boolean {

@@ -26,14 +26,22 @@ export function walkLine(listing: Listing): string {
   return `${listing.walkMinutes} min walk · ${listing.locality}`;
 }
 
+/** Highest bed or room count the team console accepts for one listing. */
+export const MAX_VACANCY = 50;
+
+/** "Vacant: 2 beds", or "No beds free" once the team records it full. */
+export function vacancyText(listing: Listing): string {
+  const { count, unit } = listing.vacancy;
+  return count > 0 ? `Vacant: ${pluralize(count, unit)}` : `No ${unit}s free`;
+}
+
 /**
  * long:  "Vacant: 2 beds · confirmed 1 day ago"
  * short: "Vacant: 2 beds · 1d ago"
  */
 export function vacancyLine(listing: Listing, asOf: string, style: "long" | "short"): string {
-  const units = pluralize(listing.vacancy.count, listing.vacancy.unit);
   const ago = formatAgo(listing.vacancyConfirmedAt, asOf, style);
-  return style === "long" ? `Vacant: ${units} · confirmed ${ago}` : `Vacant: ${units} · ${ago}`;
+  return style === "long" ? `${vacancyText(listing)} · confirmed ${ago}` : `${vacancyText(listing)} · ${ago}`;
 }
 
 const SHARING_WORD: Record<Sharing, string> = { Single: "Single", Double: "Twin", Triple: "Triple" };

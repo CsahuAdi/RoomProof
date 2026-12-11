@@ -1,4 +1,4 @@
-import type { BoardPost, RatingBreakdown, ResidentReview } from "@/lib/types";
+import type { BoardPost, RatingBreakdown, ReportReason, ResidentReview } from "@/lib/types";
 
 /**
  * Community board posts, full resident reviews and category ratings.
@@ -149,5 +149,17 @@ export const seedMessages: {
     body: "Hey Aarav, yes it is! Thursday after 5 works. The owner lives downstairs, so you can meet him too.",
     createdAt: "2026-12-11T09:25:00+05:30",
     read: false,
+  },
+];
+
+/** An open report for the verification team's queue. */
+export const seedReports: { id: string; userId: string; listingId: string; reason: ReportReason; note: string; createdAt: string }[] = [
+  {
+    id: "rep_seed_1",
+    userId: "u_ishaan",
+    listingId: "l_nehru",
+    reason: "not-vacant",
+    note: "Went on Sunday, the warden said all beds are taken until March.",
+    createdAt: "2026-12-10T18:30:00+05:30",
   },
 ];

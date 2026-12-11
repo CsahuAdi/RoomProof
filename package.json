@@ -12,6 +12,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
+    "team:add": "tsx src/db/team-add.ts",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test"
   },

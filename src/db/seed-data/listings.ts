@@ -17,8 +17,11 @@ export const campus: Campus = {
   locality: "Vile Parle West",
 };
 
-/** The demo student (sign in as aarav.m@college.edu) and the seniors who wrote the seeded board posts. */
-export const users: User[] = [
+/**
+ * The demo student (sign in as aarav.m@college.edu), the seniors who wrote the
+ * seeded board posts, and a verification-team member (team@college.edu).
+ */
+export const users: (Omit<User, "role"> & { role?: User["role"] })[] = [
   {
     id: "u_aarav",
     firstName: "Aarav",
@@ -33,6 +36,7 @@ export const users: User[] = [
   { id: "u_neha", firstName: "Neha", lastName: "Iyer", campusId: campus.id, year: "4th yr", course: "Electronics Engg", email: "neha.i@college.edu" },
   { id: "u_ishaan", firstName: "Ishaan", lastName: "Rao", campusId: campus.id, year: "2nd yr", course: "Computer Engg", email: "ishaan.r@college.edu" },
   { id: "u_tanvi", firstName: "Tanvi", lastName: "Joshi", campusId: campus.id, year: "1st yr", course: "IT", email: "tanvi.j@college.edu" },
+  { id: "u_team_riya", firstName: "Riya", lastName: "Desai", campusId: campus.id, year: "", course: "", email: "team@college.edu", role: "team" },
 ];
 
 const PHOTOS = {

@@ -91,7 +91,8 @@ export async function signIn(prev: SignInState, formData: FormData): Promise<Sig
   (await cookies()).set(ONBOARDED_COOKIE, "1", { sameSite: "lax", path: "/", maxAge: 365 * 86_400 });
   const next = safeNext(String(formData.get("next") ?? ""));
   // New students add their year and course first; classmates see them on posts.
-  redirect(profileComplete(result.user) ? next : `/profile/details?setup=1&next=${encodeURIComponent(next)}`);
+  const ready = result.user.role === "team" || profileComplete(result.user);
+  redirect(ready ? next : `/profile/details?setup=1&next=${encodeURIComponent(next)}`);
 }
 
 export async function signOut() {

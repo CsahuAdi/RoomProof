@@ -10,7 +10,7 @@ import { inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
-import { boardPosts, previewReviewMeta, ratings, residentReviews, seedMessages } from "./seed-data/community";
+import { boardPosts, previewReviewMeta, ratings, residentReviews, seedMessages, seedReports } from "./seed-data/community";
 import { listingDetails } from "./seed-data/details";
 import { SNAPSHOT_AT, campus, listings, users } from "./seed-data/listings";
 import { pipeline } from "./seed-data/pipeline";
@@ -62,6 +62,7 @@ async function main() {
         campusId: u.campusId,
         year: u.year,
         course: u.course,
+        role: u.role ?? "student",
       })),
     );
 
@@ -208,10 +209,14 @@ async function main() {
         readAt: m.read ? at(m.createdAt) : null,
       })),
     );
+
+    await tx.insert(schema.reports).values(
+      seedReports.map((r) => ({ id: r.id, userId: r.userId, listingId: r.listingId, reason: r.reason, note: r.note, createdAt: at(r.createdAt) })),
+    );
   });
 
   console.log(
-    `Seeded ${listings.length} listings, ${users.length} students and ${boardPosts.length} board posts (dates shifted by ${shiftDays} days).`,
+    `Seeded ${listings.length} listings, ${users.length} accounts, ${boardPosts.length} board posts and ${seedReports.length} open report (dates shifted by ${shiftDays} days).`,
   );
   await pool.end();
 }

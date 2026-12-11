@@ -52,6 +52,8 @@ export interface User {
   course: string;
   /** Verified college address. */
   email: string;
+  /** "team": the RoomProof verification team. */
+  role: "student" | "team";
 }
 
 /** A line in the monthly cost breakdown. `amount: null` means it is included in rent. */

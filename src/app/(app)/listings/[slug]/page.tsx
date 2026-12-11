@@ -19,8 +19,8 @@ import { ContextHeader, roundIconButton } from "@/components/shell/context-heade
 import { BrandPill, OutlinePill, StatusBadge } from "@/components/ui/badges";
 import { Icon } from "@/components/ui/icon";
 import { getListingPage, getListingSlugs } from "@/lib/data";
-import { formatAgo, pluralize } from "@/lib/format";
-import { sharingLabel, vacancyLine, verificationLabel, verificationTone } from "@/lib/listing";
+import { formatAgo } from "@/lib/format";
+import { sharingLabel, vacancyLine, vacancyText, verificationLabel, verificationTone } from "@/lib/listing";
 import type { Listing } from "@/lib/types";
 
 export async function generateStaticParams() {
@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: PageProps<"/listings/[slug]">
 
 /** "Vacant: 2 beds · 1 day ago" (the detail page drops Discover's "confirmed"). */
 function vacancyLong(listing: Listing, asOf: string) {
-  return `Vacant: ${pluralize(listing.vacancy.count, listing.vacancy.unit)} · ${formatAgo(listing.vacancyConfirmedAt, asOf, "long")}`;
+  return `${vacancyText(listing)} · ${formatAgo(listing.vacancyConfirmedAt, asOf, "long")}`;
 }
 
 const TABS = [

@@ -50,6 +50,8 @@ export const users = pgTable("users", {
   year: text().notNull().default(""),
   course: text().notNull().default(""),
   vacancyAlerts: boolean("vacancy_alerts").notNull().default(true),
+  /** "team": the verification team (reviews reports, re-checks listings). Granted with `npm run team:add`. */
+  role: text().$type<"student" | "team">().notNull().default("student"),
   createdAt: created(),
 });
 
@@ -196,6 +198,10 @@ export const reports = pgTable("reports", {
   /** open → the verification team re-checks the place → resolved */
   status: text().$type<"open" | "resolved">().notNull().default("open"),
   createdAt: created(),
+  /** How the team closed it: the listing was corrected, or the report didn't hold up. */
+  resolution: text().$type<"fixed" | "dismissed">(),
+  resolvedBy: text("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
 });
 
 export const messages = pgTable(

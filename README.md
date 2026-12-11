@@ -27,7 +27,9 @@ npm run build && npm start   # production build; the service worker only registe
 Students sign in with a 6-digit code sent to their college email through [Resend](https://resend.com).
 Without `RESEND_API_KEY`, the **development** server shows the code on screen instead; a production
 server refuses to send codes until the key and `EMAIL_FROM` are set. The seeded demo student is
-`aarav.m@college.edu`.
+`aarav.m@college.edu`; the seeded verification-team member is `team@college.edu`, who also sees
+the **Verification console** (`/team`): student reports to close, and per-listing vacancy re-checks
+that email students who saved the listing when beds open up.
 
 ### Environment
 
@@ -36,6 +38,7 @@ server refuses to send codes until the key and `EMAIL_FROM` are set. The seeded 
 | `DATABASE_URL` | always | PostgreSQL connection string |
 | `SESSION_SECRET` | production | Signs the session cookie and hashes sign-in codes |
 | `RESEND_API_KEY`, `EMAIL_FROM` | production | Sign-in codes and board messages by email |
+| `APP_URL` | optional | Public address, for links in vacancy alert emails |
 | `PILOT_CAMPUS_ID` | optional | Which campus the app serves when there are several |
 
 ### Database scripts
@@ -46,6 +49,7 @@ server refuses to send codes until the key and `EMAIL_FROM` are set. The seeded 
 | `npm run db:migrate` | Applies pending migrations |
 | `npm run db:seed` | Resets the demo data; refuses in production unless run with `-- --force` |
 | `npm run db:studio` | Opens Drizzle Studio |
+| `npm run team:add -- <email> [--remove]` | Gives a signed-up account access to the verification console |
 
 ## Tests
 

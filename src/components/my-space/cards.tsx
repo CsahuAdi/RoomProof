@@ -6,7 +6,7 @@ import { useId } from "react";
 import { Button, LinkButton } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatAgo, formatINR, pluralize } from "@/lib/format";
-import { vacancyLine } from "@/lib/listing";
+import { vacancyLine, vacancyText } from "@/lib/listing";
 import { addToCompare } from "@/lib/store";
 import type { Listing } from "@/lib/types";
 import { CHECKLIST, STAGE_LABEL, isUpcoming, photoCount, visitWhen, visitWhenShort } from "@/lib/visits";
@@ -15,7 +15,7 @@ import type { SpaceEntry, VisitEntry } from "./use-my-space";
 
 /** "Vacant: 2 beds (1d ago)" */
 function vacancyShort(listing: Listing, asOf: string) {
-  return `Vacant: ${pluralize(listing.vacancy.count, listing.vacancy.unit)} (${formatAgo(listing.vacancyConfirmedAt, asOf, "short")})`;
+  return `${vacancyText(listing)} (${formatAgo(listing.vacancyConfirmedAt, asOf, "short")})`;
 }
 
 function NoteField({

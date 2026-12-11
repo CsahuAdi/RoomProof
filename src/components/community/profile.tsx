@@ -42,10 +42,10 @@ function studyLine(user: User) {
   return [user.year, user.course].filter(Boolean).join(" · ");
 }
 
-function VerifiedStudent() {
+function VerifiedStudent({ user }: { user: User }) {
   return (
     <StatusBadge tone="success" className="self-start">
-      Verified student
+      {user.role === "team" ? "RoomProof verification team" : "Verified student"}
     </StatusBadge>
   );
 }
@@ -82,13 +82,21 @@ function MobileProfile({ user }: Props) {
             </h2>
             <p className="text-body text-muted">{studyLine(user) || "Add your year and course"}</p>
             <div className="flex flex-wrap items-center gap-3">
-              <VerifiedStudent />
+              <VerifiedStudent user={user} />
               <Link href="/profile/details" className="text-label text-brand hover:underline">
                 Edit details
               </Link>
             </div>
           </div>
         </section>
+
+        {user.role === "team" && (
+          <MenuCard label="Verification team">
+            <MenuLink href="/team" icon="/icons/m/badge-verified-check.svg">
+              Verification console
+            </MenuLink>
+          </MenuCard>
+        )}
 
         <MenuCard label="Your activity">
           <MenuLink href="/profile/posts" icon="/icons/m/posts.svg">
@@ -192,12 +200,25 @@ function DesktopProfile({ user }: Props) {
             {user.firstName} {user.lastName}
           </h2>
           <p className="text-body text-muted">{[studyLine(user), user.email].filter(Boolean).join(" · ")}</p>
-          <VerifiedStudent />
+          <VerifiedStudent user={user} />
         </div>
         <Link href="/profile/details" className={buttonClasses({ variant: "secondary", className: "ml-auto shrink-0 px-[17px]" })}>
           Edit details
         </Link>
       </section>
+
+      {user.role === "team" && (
+        <Link
+          href="/team"
+          className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface px-6 py-4 shadow-card-desktop hover:bg-canvas"
+        >
+          <span className="flex flex-col">
+            <span className="text-card">Verification console</span>
+            <span className="text-label text-muted">Student reports, vacancy re-checks and alerts</span>
+          </span>
+          <Icon src="/icons/m/chevron-right.svg" size={20} />
+        </Link>
+      )}
 
       <section aria-label="Settings" className="divide-y divide-line overflow-clip rounded-md border border-line bg-surface shadow-card-desktop">
         <SwitchRow

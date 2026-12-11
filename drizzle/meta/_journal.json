@@ -15,6 +15,13 @@
       "when": 1797014597132,
       "tag": "0001_messages_read",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797017517010,
+      "tag": "0002_team_console",
+      "breakpoints": true
     }
   ]
 }
