@@ -1,8 +1,9 @@
 import "server-only";
 
-import type { Campus, Listing, ListingDetail, ListingWithDetail, User } from "@/lib/types";
+import type { Campus, Listing, ListingDetail, ListingWithDetail, User, UserPipeline } from "@/lib/types";
 import { DATA_AS_OF, campus, currentUser, listings } from "./mock";
 import { listingDetails } from "./mock-details";
+import { pipeline } from "./mock-pipeline";
 
 /**
  * Data access layer. Every screen reads through these functions, so swapping
@@ -66,5 +67,20 @@ export interface CompareData {
 }
 
 export async function getCompareData(): Promise<CompareData> {
+  return { items: listings.map(withDetail), asOf: DATA_AS_OF };
+}
+
+/** The student's saved places, stages, notes and visits, used to seed this device's copy. */
+export async function getUserPipeline(): Promise<UserPipeline> {
+  return pipeline;
+}
+
+export interface MySpaceData {
+  /** Every listing that could be saved; the page shows the ones the student saved. */
+  items: ListingWithDetail[];
+  asOf: string;
+}
+
+export async function getMySpaceData(): Promise<MySpaceData> {
   return { items: listings.map(withDetail), asOf: DATA_AS_OF };
 }

@@ -146,10 +146,10 @@ export function CostAside({ listing, detail }: { listing: Listing; detail: Listi
       <UpfrontTotal detail={detail} label={`Total upfront (${upfrontParts})`} className="hidden! p-3 xl:flex!" />
       <UpfrontTotal detail={detail} label="Total upfront" className="p-2 xl:hidden" />
       <div className="flex flex-col gap-2">
-        <LinkButton href="/visits" className="w-full">
+        <LinkButton href={`/visits/${listing.slug}`} className="w-full">
           Plan a visit
         </LinkButton>
-        <DesktopListingActions id={listing.id} name={listing.name} />
+        <DesktopListingActions id={listing.id} name={listing.name} slug={listing.slug} />
       </div>
     </aside>
   );

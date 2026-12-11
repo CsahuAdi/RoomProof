@@ -14,6 +14,7 @@ export function SwitchRow({
   description,
   density = "touch",
   className,
+  labelClassName,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
@@ -21,6 +22,8 @@ export function SwitchRow({
   description?: string;
   density?: "touch" | "compact";
   className?: string;
+  /** Overrides the label style (the visit planner drawer uses the card title size). */
+  labelClassName?: string;
 }) {
   const touch = density === "touch";
   return (
@@ -36,7 +39,7 @@ export function SwitchRow({
       )}
     >
       <span className="flex flex-col">
-        <span className={touch ? "text-card" : "text-label"}>{label}</span>
+        <span className={labelClassName ?? (touch ? "text-card" : "text-label")}>{label}</span>
         {description && <span className="text-label text-muted">{description}</span>}
       </span>
       {touch ? (

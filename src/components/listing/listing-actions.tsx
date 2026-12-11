@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
 import { addToCompare, useSaved } from "@/lib/store";
 
-type Props = { id: string; name: string };
+type Props = { id: string; name: string; slug: string };
 
 function useListingActions({ id }: Props) {
   const router = useRouter();
@@ -38,7 +38,7 @@ export function MobileActionBar(props: Props) {
       <Button variant="secondary" className="px-[17px]!" onClick={compare}>
         Compare
       </Button>
-      <LinkButton href="/visits" className="flex-1 px-4!">
+      <LinkButton href={`/visits/${props.slug}`} className="flex-1 px-4!">
         Plan a visit
       </LinkButton>
     </div>

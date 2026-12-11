@@ -159,7 +159,7 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
         </div>
       </main>
 
-      <MobileActionBar id={listing.id} name={listing.name} />
+      <MobileActionBar id={listing.id} name={listing.name} slug={listing.slug} />
     </>
   );
 }

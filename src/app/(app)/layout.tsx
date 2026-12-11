@@ -1,12 +1,14 @@
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import { BottomNav } from "@/components/shell/bottom-nav";
 import { TopNav } from "@/components/shell/top-nav";
-import { getCurrentUser } from "@/lib/data";
+import { PipelineSeed } from "@/components/my-space/pipeline-seed";
+import { getCurrentUser, getUserPipeline } from "@/lib/data";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const user = await getCurrentUser();
+  const [user, pipeline] = await Promise.all([getCurrentUser(), getUserPipeline()]);
   return (
     <>
+      <PipelineSeed pipeline={pipeline} />
       <TopNav user={user} />
       <OfflineBanner />
       {/* Bottom padding keeps content clear of the fixed mobile tab bar. */}

@@ -19,14 +19,10 @@ import {
   useCompareNote,
 } from "@/lib/store";
 import type { ListingWithDetail } from "@/lib/types";
+import { useHydrated } from "@/lib/use-hydrated";
 import { CompareTable } from "./compare-table";
 
 const noopSubscribe = () => () => {};
-
-/** True after hydration; Compare reads localStorage, so the server render is only a shell. */
-function useHydrated() {
-  return useSyncExternalStore(noopSubscribe, () => true, () => false);
-}
 
 export function CompareView({ items, asOf }: { items: ListingWithDetail[]; asOf: string }) {
   const router = useRouter();

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import type { ManualStage, UserPipeline, Visit } from "@/lib/types";
 
 /**
  * Tiny persisted set store (localStorage + cross-tab sync). Backs "saved" and
@@ -9,15 +10,16 @@ import { useCallback, useSyncExternalStore } from "react";
 function createPersistedSet(key: string, limit = Infinity) {
   const EMPTY: readonly string[] = [];
   let cache: readonly string[] | null = null;
+  let seed: readonly string[] = EMPTY;
   const listeners = new Set<() => void>();
 
   const read = (): readonly string[] => {
     if (cache) return cache;
     try {
       const raw = window.localStorage.getItem(key);
-      cache = raw ? (JSON.parse(raw) as string[]) : EMPTY;
+      cache = raw ? (JSON.parse(raw) as string[]) : seed;
     } catch {
-      cache = EMPTY;
+      cache = seed;
     }
     return cache;
   };
@@ -64,6 +66,12 @@ function createPersistedSet(key: string, limit = Infinity) {
     },
     remove: (id: string) => write(read().filter((x) => x !== id)),
     clear: () => write(EMPTY),
+    /** Server-side starting value, used until this device writes its own. */
+    setSeed: (next: readonly string[]) => {
+      seed = next;
+      cache = null;
+      listeners.forEach((l) => l());
+    },
   };
 }
 
@@ -158,4 +166,105 @@ export function clearPendingCompare() {
 export function addToCompare(id: string) {
   if (compareStore.has(id)) return;
   if (!compareStore.toggle(id)) setPendingCompare(id);
+}
+
+/**
+ * Persisted string-keyed record (localStorage + cross-tab sync), seeded from
+ * the server until this device writes its own copy.
+ */
+function createPersistedRecord<T>(key: string) {
+  const EMPTY: Readonly<Record<string, T>> = {};
+  let cache: Readonly<Record<string, T>> | null = null;
+  let seed: Readonly<Record<string, T>> = EMPTY;
+  const listeners = new Set<() => void>();
+
+  const read = (): Readonly<Record<string, T>> => {
+    if (cache) return cache;
+    try {
+      const raw = window.localStorage.getItem(key);
+      cache = raw ? (JSON.parse(raw) as Record<string, T>) : seed;
+    } catch {
+      cache = seed;
+    }
+    return cache;
+  };
+  const write = (next: Readonly<Record<string, T>>) => {
+    cache = next;
+    try {
+      window.localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Storage full or disabled: keep the in-memory value.
+    }
+    listeners.forEach((l) => l());
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== key) return;
+      cache = null;
+      listener();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      listeners.delete(listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  };
+  return {
+    subscribe,
+    read,
+    serverSnapshot: () => EMPTY,
+    set: (id: string, value: T | undefined) => {
+      const next = { ...read() };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      write(next);
+    },
+    setSeed: (next: Readonly<Record<string, T>>) => {
+      seed = next;
+      cache = null;
+      listeners.forEach((l) => l());
+    },
+  };
+}
+
+const notesStore = createPersistedRecord<string>("roomproof:notes");
+const stagesStore = createPersistedRecord<ManualStage>("roomproof:stages");
+const visitsStore = createPersistedRecord<Visit>("roomproof:visits");
+
+/** Starts this device from the student's server-side shortlist (only where it has no copy of its own). */
+export function seedPipeline(pipeline: UserPipeline) {
+  savedStore.setSeed(pipeline.savedIds);
+  notesStore.setSeed(pipeline.notes);
+  stagesStore.setSeed(pipeline.stages);
+  visitsStore.setSeed(Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])));
+}
+
+function useRecord<T>(store: ReturnType<typeof createPersistedRecord<T>>) {
+  return useSyncExternalStore(store.subscribe, store.read, store.serverSnapshot);
+}
+
+/** Private notes per listing ("Ask about inverter backup"). */
+const setNote = (id: string, note: string) => notesStore.set(id, note || undefined);
+
+export function useNotes(): [Readonly<Record<string, string>>, (id: string, note: string) => void] {
+  return [useRecord(notesStore), setNote];
+}
+
+export function useStages(): Readonly<Record<string, ManualStage>> {
+  return useRecord(stagesStore);
+}
+
+export function setStage(id: string, stage: ManualStage | undefined) {
+  stagesStore.set(id, stage);
+}
+
+export function useVisits(): Readonly<Record<string, Visit>> {
+  return useRecord(visitsStore);
+}
+
+/** Creates the visit from `fallback` if there is none yet, then applies `patch`. */
+export function updateVisit(fallback: Visit, patch: Partial<Omit<Visit, "listingId">>) {
+  const current = visitsStore.read()[fallback.listingId] ?? fallback;
+  visitsStore.set(fallback.listingId, { ...current, ...patch });
 }

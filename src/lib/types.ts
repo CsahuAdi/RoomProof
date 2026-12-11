@@ -98,3 +98,42 @@ export interface ListingWithDetail {
   listing: Listing;
   detail: ListingDetail;
 }
+
+/** Where a saved place stands. "visit-planned" / "visited" come from the visit itself. */
+export type PipelineStage = "contacted" | "visit-planned" | "visited" | "rejected";
+
+/** Stages the student sets by hand; the others follow from their visit. */
+export type ManualStage = "contacted" | "rejected";
+
+export type ChecklistItemId =
+  | "matches-photos"
+  | "ventilation"
+  | "damp"
+  | "washroom"
+  | "ask-tenant"
+  | "night-lighting"
+  | "cost-in-writing";
+
+export interface Visit {
+  listingId: string;
+  /** Local (IST) date, YYYY-MM-DD. */
+  date: string;
+  /** Local (IST) time, 24h HH:MM. */
+  time: string;
+  withFriend: boolean;
+  /** Who is coming along, when known ("Rohan"). */
+  friendName?: string;
+  checked: ChecklistItemId[];
+  /** Small JPEG data URLs taken on site, kept with the visit. */
+  photos: string[];
+  /** Photos stored elsewhere (seeded history) that only count towards the total. */
+  photoCountExtra?: number;
+}
+
+/** The signed-in student's own shortlist state: what the server knows before this device changes it. */
+export interface UserPipeline {
+  savedIds: string[];
+  stages: Record<string, ManualStage>;
+  notes: Record<string, string>;
+  visits: Visit[];
+}
