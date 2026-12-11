@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { Campus, Listing, ListingDetail, ListingWithDetail, User, UserPipeline } from "@/lib/types";
-import { DATA_AS_OF, campus, currentUser, listings } from "./mock";
+import { DATA_AS_OF, DEMO_SIGN_IN_CODE, campus, currentUser, listings } from "./mock";
 import { listingDetails } from "./mock-details";
 import { pipeline } from "./mock-pipeline";
 
@@ -83,4 +83,24 @@ export interface MySpaceData {
 
 export async function getMySpaceData(): Promise<MySpaceData> {
   return { items: listings.map(withDetail), asOf: DATA_AS_OF };
+}
+
+/* ------------------------------------------------------------------ */
+/* Sign-in (mock: no email is sent; one demo code works for any address) */
+/* ------------------------------------------------------------------ */
+
+export interface SignInCodeResult {
+  /** Present only in the mock build, so testers can finish signing in. */
+  demoCode?: string;
+}
+
+export async function sendSignInCode(email: string): Promise<SignInCodeResult> {
+  void email;
+  return { demoCode: DEMO_SIGN_IN_CODE };
+}
+
+/** Returns the student the code belongs to, or null when it does not match. */
+export async function verifySignInCode(email: string, code: string): Promise<User | null> {
+  void email;
+  return code === DEMO_SIGN_IN_CODE ? currentUser : null;
 }

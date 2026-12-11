@@ -8,6 +8,9 @@ import type { Campus, Listing, User } from "@/lib/types";
 /** The moment this snapshot was taken. Relative labels ("1d ago") are computed against it. */
 export const DATA_AS_OF = "2026-12-11T10:00:00+05:30";
 
+/** The mock build has no email service: this code signs in any college address. */
+export const DEMO_SIGN_IN_CODE = "246810";
+
 export const campus: Campus = {
   id: "vile-parle-west",
   name: "Vile Parle West campus",

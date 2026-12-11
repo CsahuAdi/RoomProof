@@ -27,6 +27,7 @@
   --color-warning: #6c3a00;
   --color-danger-bg: #fde4e4;
   --color-danger: #8c1d1d;
+  --color-danger-strong: #c93c3c; /* status/danger: error field border */
   --color-walk: #f2a154; /* map/walking-accent */
 
   /* Radius */
