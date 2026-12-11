@@ -1,43 +1,59 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { BoardPost, ManualStage, UserPipeline, Visit } from "@/lib/types";
+import { flash } from "@/lib/flash";
+import type { ManualStage, ViewerState, Visit } from "@/lib/types";
+import {
+  syncHelpful,
+  syncNote,
+  syncSaved,
+  syncStage,
+  syncVacancyAlerts,
+  syncVisit,
+  type SyncResult,
+} from "@/lib/user-actions";
 
 /**
- * Tiny persisted set store (localStorage + cross-tab sync). Backs "saved" and
- * "compare" until there is a real backend; components only see the hooks.
+ * Device stores. The screen reads and writes these synchronously; changes to
+ * the student's own data are then sent to the server (`user-actions.ts`).
+ * localStorage keeps a copy so the PWA can show the shortlist offline, and
+ * `seedViewer` replaces it with the server's state on every full render of
+ * the app shell. Compare is device-only.
  */
-function createPersistedSet(key: string, limit = Infinity) {
-  const EMPTY: readonly string[] = [];
-  let cache: readonly string[] | null = null;
-  let seed: readonly string[] = EMPTY;
-  const listeners = new Set<() => void>();
 
-  const read = (): readonly string[] => {
-    if (cache) return cache;
+const PREFIX = "roomproof:";
+
+function createPersisted<T>(name: string, empty: T) {
+  const key = PREFIX + name;
+  let cache: T | null = null;
+  const listeners = new Set<() => void>();
+  const emit = () => listeners.forEach((l) => l());
+
+  const read = (): T => {
+    if (cache !== null) return cache;
     try {
       const raw = window.localStorage.getItem(key);
-      cache = raw ? (JSON.parse(raw) as string[]) : seed;
+      cache = raw ? (JSON.parse(raw) as T) : empty;
     } catch {
-      cache = seed;
+      cache = empty;
     }
     return cache;
   };
 
-  const write = (next: readonly string[]) => {
+  const write = (next: T) => {
     cache = next;
     try {
       window.localStorage.setItem(key, JSON.stringify(next));
     } catch {
       // Storage full or disabled (private mode): keep the in-memory value.
     }
-    listeners.forEach((l) => l());
+    emit();
   };
 
   const subscribe = (listener: () => void) => {
     listeners.add(listener);
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== key) return;
+      if (e.key !== key && e.key !== null) return;
       cache = null;
       listener();
     };
@@ -48,87 +64,157 @@ function createPersistedSet(key: string, limit = Infinity) {
     };
   };
 
+  /** Drops the in-memory copy (after localStorage was cleared). */
+  const forget = () => {
+    cache = null;
+    emit();
+  };
+
+  return { name, read, write, subscribe, forget, serverSnapshot: () => empty };
+}
+
+const EMPTY_LIST: readonly string[] = [];
+
+function createPersistedSet(name: string, limit = Infinity) {
+  const store = createPersisted<readonly string[]>(name, EMPTY_LIST);
   return {
-    subscribe,
-    getSnapshot: read,
-    getServerSnapshot: () => EMPTY,
-    has: (id: string) => read().includes(id),
-    /** Returns false when the set is full and `id` could not be added. */
-    toggle: (id: string): boolean => {
-      const current = read();
-      if (current.includes(id)) {
-        write(current.filter((x) => x !== id));
+    ...store,
+    has: (id: string) => store.read().includes(id),
+    /** Adds or removes `id`. Returns false when the set is full and `id` could not be added. */
+    set: (id: string, on: boolean): boolean => {
+      const current = store.read();
+      if (current.includes(id) === on) return true;
+      if (!on) {
+        store.write(current.filter((x) => x !== id));
         return true;
       }
       if (current.length >= limit) return false;
-      write([...current, id]);
+      store.write([...current, id]);
       return true;
     },
-    remove: (id: string) => write(read().filter((x) => x !== id)),
-    clear: () => write(EMPTY),
-    /** Server-side starting value, used until this device writes its own. */
-    setSeed: (next: readonly string[]) => {
-      seed = next;
-      cache = null;
-      listeners.forEach((l) => l());
+    clear: () => store.write(EMPTY_LIST),
+  };
+}
+
+function createPersistedRecord<T>(name: string) {
+  const store = createPersisted<Readonly<Record<string, T>>>(name, {});
+  return {
+    ...store,
+    set: (id: string, value: T | undefined) => {
+      const next = { ...store.read() };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      store.write(next);
     },
   };
 }
+
+type PersistedSet = ReturnType<typeof createPersistedSet>;
+type PersistedRecord<T> = ReturnType<typeof createPersistedRecord<T>>;
+
+/* ------------------------------------------------------------------ */
+/* Sending changes                                                      */
+/* ------------------------------------------------------------------ */
+
+const OFFLINE = "You're offline, so that change wasn't saved. Try again when you're connected.";
+
+/** Changes not yet confirmed by the server, per "store:id". Seeding keeps the device's value for these. */
+const inFlight = new Map<string, number>();
+const bump = (key: string, by: 1 | -1) => {
+  const next = (inFlight.get(key) ?? 0) + by;
+  if (next > 0) inFlight.set(key, next);
+  else inFlight.delete(key);
+};
+const isPending = (store: string, id: string) => inFlight.has(`${store}:${id}`);
+
+async function send(key: string, run: () => Promise<SyncResult>): Promise<SyncResult> {
+  bump(key, 1);
+  try {
+    return await run();
+  } catch {
+    return { ok: false, error: OFFLINE };
+  } finally {
+    bump(key, -1);
+  }
+}
+
+/** Sends now; on failure puts the old value back (unless it has changed again since) and says why. */
+function sendOrRevert(key: string, run: () => Promise<SyncResult>, stillOurs: () => boolean, revert: () => void) {
+  void send(key, run).then((result) => {
+    if (result.ok) return;
+    if (stillOurs()) revert();
+    flash(result.error);
+  });
+}
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+/** Sends the latest value once typing pauses. A failure keeps the text on screen and says so. */
+function sendLater(key: string, run: () => Promise<SyncResult>, delay = 700) {
+  const existing = timers.get(key);
+  if (existing) clearTimeout(existing);
+  else bump(key, 1);
+  timers.set(
+    key,
+    setTimeout(() => {
+      timers.delete(key);
+      void send(key, run).then((result) => {
+        if (!result.ok) flash(result.error);
+      });
+      bump(key, -1);
+    }, delay),
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Saved                                                                */
+/* ------------------------------------------------------------------ */
 
 export const COMPARE_LIMIT = 3;
 
-const savedStore = createPersistedSet("roomproof:saved");
-const compareStore = createPersistedSet("roomproof:compare", COMPARE_LIMIT);
+const savedStore = createPersistedSet("saved");
+const compareStore = createPersistedSet("compare", COMPARE_LIMIT);
 
-function useSetStore(store: ReturnType<typeof createPersistedSet>) {
-  const ids = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
-  const has = useCallback((id: string) => ids.includes(id), [ids]);
-  return { ids, has, toggle: store.toggle, remove: store.remove, clear: store.clear };
+function useIds(store: PersistedSet) {
+  return useSyncExternalStore(store.subscribe, store.read, store.serverSnapshot);
+}
+
+function toggleSaved(id: string) {
+  const on = !savedStore.has(id);
+  savedStore.set(id, on);
+  sendOrRevert(
+    `saved:${id}`,
+    () => syncSaved(id, on),
+    () => savedStore.has(id) === on,
+    () => savedStore.set(id, !on),
+  );
 }
 
 export function useSaved() {
-  return useSetStore(savedStore);
+  const ids = useIds(savedStore);
+  const has = useCallback((id: string) => ids.includes(id), [ids]);
+  return { ids, has, toggle: toggleSaved };
 }
+
+/* ------------------------------------------------------------------ */
+/* Compare (this device only)                                           */
+/* ------------------------------------------------------------------ */
+
+const toggleCompare = (id: string) => compareStore.set(id, !compareStore.has(id));
+const removeCompare = (id: string) => void compareStore.set(id, false);
 
 export function useCompare() {
-  return useSetStore(compareStore);
+  const ids = useIds(compareStore);
+  const has = useCallback((id: string) => ids.includes(id), [ids]);
+  /** `toggle` returns false when Compare is full. */
+  return { ids, has, toggle: toggleCompare, remove: removeCompare, clear: compareStore.clear };
 }
 
-/** Plain persisted string (localStorage), same subscribe model as the sets above. */
-function createPersistedText(key: string) {
-  let cache: string | null = null;
-  const listeners = new Set<() => void>();
-  const read = () => {
-    if (cache !== null) return cache;
-    try {
-      cache = window.localStorage.getItem(key) ?? "";
-    } catch {
-      cache = "";
-    }
-    return cache;
-  };
-  const write = (next: string) => {
-    cache = next;
-    try {
-      if (next) window.localStorage.setItem(key, next);
-      else window.localStorage.removeItem(key);
-    } catch {
-      // Storage disabled: keep the in-memory value.
-    }
-    listeners.forEach((l) => l());
-  };
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
-  return { subscribe, read, write };
-}
-
-const compareNote = createPersistedText("roomproof:compare-note");
+const compareNote = createPersisted<string>("compare-note", "");
 
 /** The student's free-text note about the current comparison. */
 export function useCompareNote(): [string, (next: string) => void] {
-  const note = useSyncExternalStore(compareNote.subscribe, compareNote.read, () => "");
+  const note = useSyncExternalStore(compareNote.subscribe, compareNote.read, compareNote.serverSnapshot);
   return [note, compareNote.write];
 }
 
@@ -136,7 +222,7 @@ export function useCompareNote(): [string, (next: string) => void] {
  * A listing the student tried to add while Compare was full. Compare shows a
  * notice and swaps it in as soon as a slot frees up.
  */
-const PENDING_KEY = "roomproof:compare-pending";
+const PENDING_KEY = `${PREFIX}compare-pending`;
 
 export function setPendingCompare(id: string) {
   try {
@@ -165,87 +251,26 @@ export function clearPendingCompare() {
 /** Adds `id` to Compare if there is room; otherwise remembers it as pending. */
 export function addToCompare(id: string) {
   if (compareStore.has(id)) return;
-  if (!compareStore.toggle(id)) setPendingCompare(id);
+  if (!compareStore.set(id, true)) setPendingCompare(id);
 }
 
-/**
- * Persisted string-keyed record (localStorage + cross-tab sync), seeded from
- * the server until this device writes its own copy.
- */
-function createPersistedRecord<T>(key: string) {
-  const EMPTY: Readonly<Record<string, T>> = {};
-  let cache: Readonly<Record<string, T>> | null = null;
-  let seed: Readonly<Record<string, T>> = EMPTY;
-  const listeners = new Set<() => void>();
+/* ------------------------------------------------------------------ */
+/* Notes, stages, visits                                                */
+/* ------------------------------------------------------------------ */
 
-  const read = (): Readonly<Record<string, T>> => {
-    if (cache) return cache;
-    try {
-      const raw = window.localStorage.getItem(key);
-      cache = raw ? (JSON.parse(raw) as Record<string, T>) : seed;
-    } catch {
-      cache = seed;
-    }
-    return cache;
-  };
-  const write = (next: Readonly<Record<string, T>>) => {
-    cache = next;
-    try {
-      window.localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      // Storage full or disabled: keep the in-memory value.
-    }
-    listeners.forEach((l) => l());
-  };
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener);
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== key) return;
-      cache = null;
-      listener();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => {
-      listeners.delete(listener);
-      window.removeEventListener("storage", onStorage);
-    };
-  };
-  return {
-    subscribe,
-    read,
-    serverSnapshot: () => EMPTY,
-    set: (id: string, value: T | undefined) => {
-      const next = { ...read() };
-      if (value === undefined) delete next[id];
-      else next[id] = value;
-      write(next);
-    },
-    setSeed: (next: Readonly<Record<string, T>>) => {
-      seed = next;
-      cache = null;
-      listeners.forEach((l) => l());
-    },
-  };
-}
+const notesStore = createPersistedRecord<string>("notes");
+const stagesStore = createPersistedRecord<ManualStage>("stages");
+const visitsStore = createPersistedRecord<Visit>("visits");
 
-const notesStore = createPersistedRecord<string>("roomproof:notes");
-const stagesStore = createPersistedRecord<ManualStage>("roomproof:stages");
-const visitsStore = createPersistedRecord<Visit>("roomproof:visits");
-
-/** Starts this device from the student's server-side shortlist (only where it has no copy of its own). */
-export function seedPipeline(pipeline: UserPipeline) {
-  savedStore.setSeed(pipeline.savedIds);
-  notesStore.setSeed(pipeline.notes);
-  stagesStore.setSeed(pipeline.stages);
-  visitsStore.setSeed(Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])));
-}
-
-function useRecord<T>(store: ReturnType<typeof createPersistedRecord<T>>) {
+function useRecord<T>(store: PersistedRecord<T>) {
   return useSyncExternalStore(store.subscribe, store.read, store.serverSnapshot);
 }
 
 /** Private notes per listing ("Ask about inverter backup"). */
-const setNote = (id: string, note: string) => notesStore.set(id, note || undefined);
+const setNote = (id: string, note: string) => {
+  notesStore.set(id, note || undefined);
+  sendLater(`notes:${id}`, () => syncNote(id, notesStore.read()[id] ?? ""));
+};
 
 export function useNotes(): [Readonly<Record<string, string>>, (id: string, note: string) => void] {
   return [useRecord(notesStore), setNote];
@@ -256,7 +281,14 @@ export function useStages(): Readonly<Record<string, ManualStage>> {
 }
 
 export function setStage(id: string, stage: ManualStage | undefined) {
+  const before = stagesStore.read()[id];
   stagesStore.set(id, stage);
+  sendOrRevert(
+    `stages:${id}`,
+    () => syncStage(id, stage ?? null),
+    () => stagesStore.read()[id] === stage,
+    () => stagesStore.set(id, before),
+  );
 }
 
 export function useVisits(): Readonly<Record<string, Visit>> {
@@ -265,46 +297,124 @@ export function useVisits(): Readonly<Record<string, Visit>> {
 
 /** Creates the visit from `fallback` if there is none yet, then applies `patch`. */
 export function updateVisit(fallback: Visit, patch: Partial<Omit<Visit, "listingId">>) {
-  const current = visitsStore.read()[fallback.listingId] ?? fallback;
-  visitsStore.set(fallback.listingId, { ...current, ...patch });
+  const id = fallback.listingId;
+  const current = visitsStore.read()[id] ?? fallback;
+  visitsStore.set(id, { ...current, ...patch });
+  sendLater(`visits:${id}`, async () => {
+    const visit = visitsStore.read()[id];
+    return visit ? syncVisit(visit) : { ok: true };
+  });
 }
 
 /* ------------------------------------------------------------------ */
-/* Community: this device's board posts, helpful votes, settings        */
+/* Helpful votes and settings                                           */
 /* ------------------------------------------------------------------ */
 
-const postsStore = createPersistedRecord<BoardPost>("roomproof:posts");
-const helpfulStore = createPersistedSet("roomproof:helpful");
-const prefsStore = createPersistedRecord<boolean>("roomproof:prefs");
-
-/** Posts this student published from this device (the mock server keeps none). */
-export function useMyPosts(): Readonly<Record<string, BoardPost>> {
-  return useRecord(postsStore);
-}
-
-export function addMyPost(post: BoardPost) {
-  postsStore.set(post.id, post);
-}
-
-export function removeMyPost(id: string) {
-  postsStore.set(id, undefined);
-}
+const helpfulStore = createPersistedSet("helpful");
 
 /** Reviews this student marked helpful. */
 export function useHelpful() {
-  return useSyncExternalStore(helpfulStore.subscribe, helpfulStore.getSnapshot, helpfulStore.getServerSnapshot);
+  return useIds(helpfulStore);
 }
 
 export function toggleHelpful(id: string) {
-  helpfulStore.toggle(id);
+  const on = !helpfulStore.has(id);
+  helpfulStore.set(id, on);
+  sendOrRevert(
+    `helpful:${id}`,
+    () => syncHelpful(id, on),
+    () => helpfulStore.has(id) === on,
+    () => helpfulStore.set(id, !on),
+  );
 }
 
 export type Preference = "vacancyAlerts";
 
+const prefsStore = createPersistedRecord<boolean>("prefs");
 const PREF_DEFAULTS: Record<Preference, boolean> = { vacancyAlerts: true };
+const PREF_SYNC: Record<Preference, (on: boolean) => Promise<SyncResult>> = { vacancyAlerts: syncVacancyAlerts };
 
 export function usePreference(pref: Preference): [boolean, (next: boolean) => void] {
   const prefs = useRecord(prefsStore);
-  const set = useCallback((next: boolean) => prefsStore.set(pref, next), [pref]);
+  const set = useCallback(
+    (next: boolean) => {
+      const before = prefsStore.read()[pref];
+      prefsStore.set(pref, next);
+      sendOrRevert(
+        `prefs:${pref}`,
+        () => PREF_SYNC[pref](next),
+        () => prefsStore.read()[pref] === next,
+        () => prefsStore.set(pref, before),
+      );
+    },
+    [pref],
+  );
   return [prefs[pref] ?? PREF_DEFAULTS[pref], set];
+}
+
+/* ------------------------------------------------------------------ */
+/* Seeding from the server, signing out                                 */
+/* ------------------------------------------------------------------ */
+
+const OWNER_KEY = `${PREFIX}owner`;
+
+/** Server ids, except where this device has a change on its way (keeps the device's answer for those). */
+function mergeSet(store: PersistedSet, serverIds: readonly string[]) {
+  const local = store.read();
+  const keep = (id: string) => (isPending(store.name, id) ? local.includes(id) : serverIds.includes(id));
+  const next = [...serverIds.filter(keep), ...local.filter((id) => !serverIds.includes(id) && keep(id))];
+  if (next.length !== local.length || next.some((id, i) => id !== local[i])) store.write(next);
+}
+
+function mergeRecord<T>(store: PersistedRecord<T>, server: Readonly<Record<string, T>>) {
+  const local = store.read();
+  const next: Record<string, T> = {};
+  for (const id of new Set([...Object.keys(server), ...Object.keys(local)])) {
+    const value = isPending(store.name, id) ? local[id] : server[id];
+    if (value !== undefined) next[id] = value;
+  }
+  if (JSON.stringify(next) !== JSON.stringify(local)) store.write(next);
+}
+
+/** Makes this device mirror the signed-in student's server-side state. */
+export function seedViewer(state: ViewerState) {
+  let owner: string | null = null;
+  try {
+    owner = window.localStorage.getItem(OWNER_KEY);
+  } catch {
+    // Storage disabled: nothing of another student's can be on this device.
+  }
+  if (owner !== state.userId) {
+    clearDeviceData();
+    try {
+      window.localStorage.setItem(OWNER_KEY, state.userId);
+    } catch {
+      // Ignore.
+    }
+  }
+  const { pipeline } = state;
+  mergeSet(savedStore, pipeline.savedIds);
+  mergeRecord(notesStore, pipeline.notes);
+  mergeRecord(stagesStore, pipeline.stages);
+  mergeRecord(visitsStore, Object.fromEntries(pipeline.visits.map((v) => [v.listingId, v])));
+  mergeSet(helpfulStore, state.helpfulIds);
+  mergeRecord(prefsStore, state.preferences);
+}
+
+const ALL_STORES = [savedStore, compareStore, compareNote, notesStore, stagesStore, visitsStore, helpfulStore, prefsStore];
+
+/** Removes everything RoomProof keeps on this device (on sign-out, or when another student signs in). */
+export function clearDeviceData() {
+  timers.forEach((timer) => clearTimeout(timer));
+  timers.clear();
+  inFlight.clear();
+  try {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(PREFIX)) window.localStorage.removeItem(key);
+    }
+    window.sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Storage disabled: only the in-memory copies exist.
+  }
+  ALL_STORES.forEach((store) => store.forget());
 }

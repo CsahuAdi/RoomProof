@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { FlowLayout } from "@/components/community/flow-layout";
 import { AskResidentButton, CategoryRatings, ReviewList } from "@/components/community/reviews";
-import { getCurrentUser, getListing, getListingReviews, getListingSlugs } from "@/lib/data";
+import { getListing, getListingReviews, getListingSlugs, getReviewVotes } from "@/lib/data";
+import type { ResidentReview } from "@/lib/types";
 
 export async function generateStaticParams() {
   return (await getListingSlugs()).map((slug) => ({ slug }));
@@ -13,9 +15,15 @@ export async function generateMetadata({ params }: PageProps<"/listings/[slug]/r
   return { title: listing ? `Resident reviews · ${listing.name}` : "Resident reviews" };
 }
 
+/** The list with live helpful counts (they include this student's own votes, so they are read per request). */
+async function LiveReviewList({ slug, reviews, total }: { slug: string; reviews: ResidentReview[]; total: number }) {
+  return <ReviewList reviews={reviews} total={total} votes={await getReviewVotes(slug)} />;
+}
+
 /** Resident reviews (Figma 1:1160). */
 export default async function Page({ params }: PageProps<"/listings/[slug]/reviews">) {
-  const [data, user] = await Promise.all([getListingReviews((await params).slug), getCurrentUser()]);
+  const { slug } = await params;
+  const data = await getListingReviews(slug);
   if (!data) notFound();
   const { listing, detail, ratings, reviews } = data;
   return (
@@ -24,10 +32,12 @@ export default async function Page({ params }: PageProps<"/listings/[slug]/revie
       subtitle={`${listing.name} · ${detail.reviewCount} reviews`}
       backHref={`/listings/${listing.slug}`}
       backLabel="Back to listing"
-      footer={<AskResidentButton listingId={listing.id} listingName={listing.name} firstName={user.firstName} />}
+      footer={<AskResidentButton listingId={listing.id} listingName={listing.name} />}
     >
       <CategoryRatings overall={detail.rating} ratings={ratings} />
-      <ReviewList reviews={reviews} total={detail.reviewCount} />
+      <Suspense fallback={<ReviewList reviews={reviews} total={detail.reviewCount} />}>
+        <LiveReviewList slug={slug} reviews={reviews} total={detail.reviewCount} />
+      </Suspense>
     </FlowLayout>
   );
 }

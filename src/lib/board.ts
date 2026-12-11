@@ -130,3 +130,17 @@ export function isReportReason(value: string): value is ReportReason {
 
 export const REPORT_NOTE_MAX = 500;
 export const MESSAGE_MAX = 500;
+
+/** Board author tag from the student's year: "Senior · 4th yr", "2nd yr", or "Student" when unknown. */
+export function authorTag(year: string): string {
+  if (!year) return "Student";
+  const n = Number.parseInt(year, 10);
+  return n >= 4 ? `Senior · ${year}` : year;
+}
+
+/** Photos travel as small JPEG data URLs shrunk on the device. */
+export const MAX_PHOTO_BYTES = 400_000;
+
+export function isPhotoDataUrl(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_PHOTO_BYTES && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value);
+}

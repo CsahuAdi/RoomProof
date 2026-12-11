@@ -17,20 +17,24 @@ export interface SessionPayload {
 }
 
 const DEV_SECRET = "roomproof-dev-only-secret-change-me";
-let warned = false;
 
+/** Real accounts live behind this secret, so production will not start signing without one. */
 function secret(): string {
   const value = process.env.SESSION_SECRET;
   if (value) return value;
-  if (process.env.NODE_ENV === "production" && !warned) {
-    warned = true;
-    console.warn("SESSION_SECRET is not set; using the development secret. Set it before real users sign in.");
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET must be set in production (see .env.example).");
   }
   return DEV_SECRET;
 }
 
 function sign(data: string): string {
   return createHmac("sha256", secret()).update(data).digest("base64url");
+}
+
+/** Keyed hash for values stored server-side that must not be readable (sign-in codes). */
+export function keyedHash(value: string): string {
+  return sign(value);
 }
 
 export function encodeSession(payload: SessionPayload): string {

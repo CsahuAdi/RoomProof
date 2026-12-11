@@ -8,17 +8,51 @@ Design source: Figma file `RoomProof` (mobile UI kit `9:68`, desktop UI kit page
 
 ## Run
 
+Needs Node 20+ and Docker (for the local PostgreSQL).
+
 ```bash
 npm install
+cp .env.example .env.local   # then set SESSION_SECRET (the file says how)
+npm run db:up        # PostgreSQL 17 on localhost:5433
+npm run db:migrate   # apply drizzle/ migrations
+npm run db:seed      # demo campus, 8 listings, 5 students, board posts
 npm run dev          # http://localhost:3000
 npm run build && npm start   # production build; the service worker only registers in production
 ```
+
+`next build` reads the database (listing pages are prerendered), so start it first.
+
+### Signing in
+
+Students sign in with a 6-digit code sent to their college email through [Resend](https://resend.com).
+Without `RESEND_API_KEY`, the **development** server shows the code on screen instead; a production
+server refuses to send codes until the key and `EMAIL_FROM` are set. The seeded demo student is
+`aarav.m@college.edu`.
+
+### Environment
+
+| Variable | Needed | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | always | PostgreSQL connection string |
+| `SESSION_SECRET` | production | Signs the session cookie and hashes sign-in codes |
+| `RESEND_API_KEY`, `EMAIL_FROM` | production | Sign-in codes and board messages by email |
+| `PILOT_CAMPUS_ID` | optional | Which campus the app serves when there are several |
+
+### Database scripts
+
+| Script | Does |
+| --- | --- |
+| `npm run db:generate` | Writes a migration after you change `src/db/schema.ts` |
+| `npm run db:migrate` | Applies pending migrations |
+| `npm run db:seed` | Resets the demo data; refuses in production unless run with `-- --force` |
+| `npm run db:studio` | Opens Drizzle Studio |
 
 ## Stack
 
 - Next.js 16 (App Router, Cache Components, `experimental.useOffline`), React 19, TypeScript
 - Tailwind CSS v4: design tokens in `src/app/globals.css` mirror the Figma variables
 - Plus Jakarta Sans via `next/font`
+- PostgreSQL with Drizzle ORM; email through Resend's HTTP API
 
 ## Layout
 
@@ -34,9 +68,12 @@ npm run build && npm start   # production build; the service worker only registe
 src/app/(app)/           routes with the app shell (top nav / bottom tabs)
 src/components/ui/       design-system primitives (Button, Chip, Switch, Sheet…)
 src/components/discover/ Discover screen (cards, map, filters, compare tray)
-src/lib/data/            data layer: mock today, swap for a real API here only
+src/db/                  schema, connection, seed script and seed data
+drizzle/                 SQL migrations
+src/lib/data/            data layer: every database read and write goes through here
+src/lib/*-actions.ts     server actions (sign-in, the student's own data, community)
 src/lib/filters.ts       filter + sort logic
-src/lib/store.ts         saved / compare selections (localStorage for now)
+src/lib/store.ts         device stores: update the screen at once, then sync to the server
 public/sw.js             service worker (offline shell + runtime caching)
 scripts/generate-icons.mjs  regenerates the PWA icon set
 ```

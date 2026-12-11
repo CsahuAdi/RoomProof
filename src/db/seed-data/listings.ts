@@ -1,15 +1,15 @@
 import type { Campus, Listing, User } from "@/lib/types";
 
 /**
- * Mock dataset. Replace the functions in `src/lib/data/index.ts` with real API
- * calls later; nothing in the UI imports this file directly.
+ * Seed content for a fresh database (`npm run db:seed`): the pilot campus, the
+ * demo students and the verified listings from the Figma designs.
  */
 
-/** The moment this snapshot was taken. Relative labels ("1d ago") are computed against it. */
-export const DATA_AS_OF = "2026-12-11T10:00:00+05:30";
-
-/** The mock build has no email service: this code signs in any college address. */
-export const DEMO_SIGN_IN_CODE = "246810";
+/**
+ * When this snapshot was written. The seed shifts every date by (now - SNAPSHOT_AT)
+ * so "2 hrs ago" and "visit tomorrow" stay true whenever the database is seeded.
+ */
+export const SNAPSHOT_AT = "2026-12-11T10:00:00+05:30";
 
 export const campus: Campus = {
   id: "vile-parle-west",
@@ -17,16 +17,23 @@ export const campus: Campus = {
   locality: "Vile Parle West",
 };
 
-export const currentUser: User = {
-  id: "u_aarav",
-  firstName: "Aarav",
-  lastName: "Mehta",
-  avatar: "/images/avatars/aarav.jpg",
-  campusId: campus.id,
-  year: "3rd yr",
-  course: "Computer Engg",
-  email: "aarav.m@college.edu",
-};
+/** The demo student (sign in as aarav.m@college.edu) and the seniors who wrote the seeded board posts. */
+export const users: User[] = [
+  {
+    id: "u_aarav",
+    firstName: "Aarav",
+    lastName: "Mehta",
+    avatar: "/images/avatars/aarav.jpg",
+    campusId: campus.id,
+    year: "3rd yr",
+    course: "Computer Engg",
+    email: "aarav.m@college.edu",
+  },
+  { id: "u_kunal", firstName: "Kunal", lastName: "Shah", campusId: campus.id, year: "4th yr", course: "Mechanical Engg", email: "kunal.s@college.edu" },
+  { id: "u_neha", firstName: "Neha", lastName: "Iyer", campusId: campus.id, year: "4th yr", course: "Electronics Engg", email: "neha.i@college.edu" },
+  { id: "u_ishaan", firstName: "Ishaan", lastName: "Rao", campusId: campus.id, year: "2nd yr", course: "Computer Engg", email: "ishaan.r@college.edu" },
+  { id: "u_tanvi", firstName: "Tanvi", lastName: "Joshi", campusId: campus.id, year: "1st yr", course: "IT", email: "tanvi.j@college.edu" },
+];
 
 const PHOTOS = {
   twinBlue: {

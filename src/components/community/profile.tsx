@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ContextHeader, roundIconButton } from "@/components/shell/context-header";
+import { Avatar } from "@/components/ui/avatar";
 import { StatusBadge } from "@/components/ui/badges";
 import { buttonClasses } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -12,7 +12,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { SwitchRow } from "@/components/ui/switch";
 import { signOut } from "@/lib/auth-actions";
 import { cn } from "@/lib/cn";
-import { usePreference } from "@/lib/store";
+import { clearDeviceData, usePreference } from "@/lib/store";
 import type { User } from "@/lib/types";
 
 type Props = { user: User };
@@ -32,17 +32,8 @@ export function ProfileScreen({ user }: Props) {
   );
 }
 
-function Avatar({ user, size }: { user: User; size: 64 | 80 }) {
-  return (
-    <Image
-      src={user.avatar}
-      alt=""
-      width={size}
-      height={size}
-      className="shrink-0 rounded-full border border-line object-cover"
-      style={{ width: size, height: size }}
-    />
-  );
+function ProfileAvatar({ user, size }: { user: User; size: 64 | 80 }) {
+  return <Avatar user={user} size={size} className="border border-line" />;
 }
 
 function VerifiedStudent() {
@@ -78,7 +69,7 @@ function MobileProfile({ user }: Props) {
 
       <main className="flex flex-col gap-4 px-4 pt-4 pb-8">
         <section className="flex items-center gap-3 rounded-md border border-line bg-surface p-[17px] shadow-panel">
-          <Avatar user={user} size={64} />
+          <ProfileAvatar user={user} size={64} />
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="text-section">
               {user.firstName} {user.lastName}
@@ -111,7 +102,7 @@ function MobileProfile({ user }: Props) {
           </MenuLink>
         </MenuCard>
 
-        <form action={signOut}>
+        <form action={signOut} onSubmit={clearDeviceData}>
           <button
             type="submit"
             className="flex min-h-12 w-full items-center justify-center gap-1 rounded-md border border-line bg-surface px-[17px] text-card text-danger hover:bg-danger-bg active:opacity-80"
@@ -180,7 +171,7 @@ function DesktopProfile({ user }: Props) {
       <h1 className="text-display">Profile &amp; settings</h1>
 
       <section className="flex items-center gap-4 rounded-md border border-line bg-surface p-[25px] shadow-aside">
-        <Avatar user={user} size={80} />
+        <ProfileAvatar user={user} size={80} />
         <div className="flex min-w-0 flex-col gap-1">
           <h2 className="text-section">
             {user.firstName} {user.lastName}
@@ -221,7 +212,7 @@ function DesktopProfile({ user }: Props) {
         </Link>
       </section>
 
-      <form action={signOut} className="flex justify-end">
+      <form action={signOut} onSubmit={clearDeviceData} className="flex justify-end">
         <button type="submit" className={buttonClasses({ variant: "secondary", className: "px-[37px]" })}>
           Log out
         </button>

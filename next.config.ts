@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   experimental: {
     // Retry navigations/prefetches when the connection drops (PWA on flaky campus Wi-Fi).
     useOffline: true,
+    serverActions: {
+      // Visit plans carry up to 6 photos of at most 400 KB each (see MAX_PHOTO_BYTES).
+      bodySizeLimit: "3mb",
+    },
   },
   turbopack: {
     rules: {

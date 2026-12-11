@@ -16,7 +16,6 @@ import {
 import { cn } from "@/lib/cn";
 import { publishBoardPost } from "@/lib/community-actions";
 import { formatDate } from "@/lib/format";
-import { addMyPost } from "@/lib/store";
 import type { BoardPost, BoardPreference } from "@/lib/types";
 import { FlowCard, FlowFooter, FlowLayout } from "./flow-layout";
 import { PhotoPicker } from "./photo-picker";
@@ -24,9 +23,9 @@ import { PostCard } from "./post-card";
 
 const GENDERS: readonly BoardPreference[] = ["Boys", "Girls"];
 
-/** Today in IST, YYYY-MM-DD (the form's earliest "Available from"). */
-function todayIST(): string {
-  return new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+/** The IST calendar date of `at` (default: now), YYYY-MM-DD. */
+function dateIST(at: number = Date.now()): string {
+  return new Date(at + 5.5 * 3_600_000).toISOString().slice(0, 10);
 }
 
 /** First of next month: when most handovers start. */
@@ -51,9 +50,8 @@ export function PostToBoard({ asOf }: { asOf: string }) {
         <Posted post={posted} asOf={asOf} onAnother={() => setPosted(null)} />
       ) : (
         <PostForm
-          today={asOf.slice(0, 10)}
+          today={dateIST(Date.parse(asOf))}
           onPosted={(post) => {
-            addMyPost(post);
             setPosted(post);
             window.scrollTo({ top: 0 });
           }}
@@ -102,7 +100,7 @@ function PostForm({ today, onPosted }: { today: string; onPosted: (post: BoardPo
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        const found = validatePost(input, todayIST());
+        const found = validatePost(input, dateIST());
         if (Object.keys(found).length > 0) {
           setErrors(found);
           const first = e.currentTarget.querySelector<HTMLElement>("[aria-invalid='true']");
@@ -110,13 +108,13 @@ function PostForm({ today, onPosted }: { today: string; onPosted: (post: BoardPo
           return;
         }
         startTransition(async () => {
-          const result = await publishBoardPost(input);
+          const result = await publishBoardPost({ ...input, photos });
           if (!result.ok) {
             setErrors(result.errors);
             setFormError(result.message);
             return;
           }
-          onPosted({ ...result.post, photos: photos.length ? photos : undefined });
+          onPosted(result.post);
         });
       }}
     >

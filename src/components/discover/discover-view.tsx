@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { NoticeBanner } from "@/components/ui/badges";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -22,7 +22,8 @@ import { RING_MINUTES, WalkingMap } from "./walking-map";
 
 const SAFETY_NOTE = "Never pay a visit fee before seeing the room.";
 
-export function DiscoverView({ campus, user, listings, asOf }: DiscoverData) {
+/** `firstName` streams in after the feed (it needs the session). */
+export function DiscoverView({ campus, listings, asOf, firstName }: DiscoverData & { firstName: ReactNode }) {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [sort, setSort] = useState<SortKey>("walk");
   const [desktopLayout, setDesktopLayout] = useState<"row" | "grid">("row");
@@ -88,7 +89,7 @@ export function DiscoverView({ campus, user, listings, asOf }: DiscoverData) {
               Near {campus.name}
             </p>
             <h1 className="text-display">
-              Hey {user.firstName},
+              Hey {firstName},
               <br />
               find your spot
             </h1>

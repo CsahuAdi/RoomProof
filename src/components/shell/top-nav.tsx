@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
 import type { User } from "@/lib/types";
@@ -15,7 +15,8 @@ const roundButton =
   "flex size-11 items-center justify-center rounded-full border border-line bg-canvas hover:bg-brand-subtle";
 
 /** Desktop top navigation (Figma "Desktop/Top navigation"), shown from `lg` up. */
-export function TopNav({ user }: { user: Pick<User, "firstName" | "avatar"> }) {
+/** `user` is null while the session is still loading; the profile chip waits for it. */
+export function TopNav({ user }: { user: Pick<User, "firstName" | "lastName" | "avatar"> | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const profileActive = isActive(pathname, "/profile", ["/profile", "/safety"]);
@@ -65,19 +66,23 @@ export function TopNav({ user }: { user: Pick<User, "firstName" | "avatar"> }) {
             <Icon src="/icons/d/nav-search.svg" size={20} />
           </button>
           <NotificationsButton />
-          <Link
-            href="/profile"
-            aria-current={profileActive ? "page" : undefined}
-            className={cn(
-              "flex items-center gap-2 rounded-full border py-[5px] pr-[13px] pl-[5px] text-label hover:bg-brand-subtle",
-              profileActive ? "border-brand bg-brand-subtle text-brand-strong" : "border-line bg-canvas",
-            )}
-            aria-label={`Profile and settings for ${user.firstName}`}
-          >
-            <Image src={user.avatar} alt="" width={32} height={32} className="size-8 rounded-full object-cover" />
-            {user.firstName}
-            <Icon src="/icons/d/nav-profile-chevron.svg" size={16} />
-          </Link>
+          {user ? (
+            <Link
+              href="/profile"
+              aria-current={profileActive ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-full border py-[5px] pr-[13px] pl-[5px] text-label hover:bg-brand-subtle",
+                profileActive ? "border-brand bg-brand-subtle text-brand-strong" : "border-line bg-canvas",
+              )}
+              aria-label={`Profile and settings for ${user.firstName}`}
+            >
+              <Avatar user={user} size={32} />
+              {user.firstName}
+              <Icon src="/icons/d/nav-profile-chevron.svg" size={16} />
+            </Link>
+          ) : (
+            <span aria-hidden className="h-[44px] w-[120px] rounded-full border border-line bg-canvas" />
+          )}
         </div>
       </div>
     </header>

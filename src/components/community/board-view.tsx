@@ -9,10 +9,10 @@ import { Chip } from "@/components/ui/chip";
 import { Icon } from "@/components/ui/icon";
 import { BOARD_CATEGORIES, BOARD_GUIDELINES, inCategory, type BoardCategory } from "@/lib/board";
 import { cn } from "@/lib/cn";
-import { removeMyPost, useMyPosts } from "@/lib/store";
 import type { BoardPost, User } from "@/lib/types";
 import { MessageSheet, type MessageTarget } from "./message-sheet";
 import { PostCard } from "./post-card";
+import { RemovePostButton } from "./remove-post-button";
 
 type Props = { posts: BoardPost[]; user: User; asOf: string };
 
@@ -28,36 +28,21 @@ const EMPTY_BODY: Record<BoardCategory, string> = {
 export function BoardView({ posts, user, asOf }: Props) {
   const [category, setCategory] = useState<BoardCategory>("rooms");
   const [target, setTarget] = useState<MessageTarget | null>(null);
-  const mine = useMyPosts();
-
-  const visible = useMemo(
-    () =>
-      [...Object.values(mine), ...posts]
-        .filter((p) => inCategory(p, category))
-        .sort((a, b) => b.postedAt.localeCompare(a.postedAt)),
-    [mine, posts, category],
-  );
+  const visible = useMemo(() => posts.filter((p) => inCategory(p, category)), [posts, category]);
+  const intro = [`I'm ${user.firstName}`, [user.year, user.course].filter(Boolean).join(" ")].filter(Boolean).join(", ");
 
   const message = (post: BoardPost) =>
     setTarget({
-      to: post.id,
+      subject: { kind: "post", id: post.id },
       title: `Message ${post.authorName}`,
       recipient: post.authorName,
       context: post.title,
-      draft: `Hi ${post.authorName}, is this still available? I'm ${user.firstName}, ${user.year} ${user.course}. Could we meet on campus this week?`,
+      draft: `Hi ${post.authorName}, is this still available? ${intro}. Could we meet on campus this week?`,
     });
 
   const action = (post: BoardPost, variant: "mobile" | "desktop") =>
     post.authorId === user.id ? (
-      <Button
-        variant="secondary"
-        className={variant === "desktop" ? "min-h-11! px-[17px]!" : "px-[17px]!"}
-        onClick={() => {
-          if (window.confirm("Remove your post from the board?")) removeMyPost(post.id);
-        }}
-      >
-        Remove
-      </Button>
+      <RemovePostButton postId={post.id} className={variant === "desktop" ? "min-h-11! px-[17px]!" : "px-[17px]!"} />
     ) : variant === "mobile" ? (
       <Button variant="secondary" className="gap-1! px-[17px]!" onClick={() => message(post)} aria-label={`Message ${post.authorName} about ${post.title}`}>
         <Icon src="/icons/m/chat.svg" size={18} />

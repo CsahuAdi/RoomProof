@@ -34,7 +34,7 @@ export function ReportForm({ slug }: { slug: string }) {
           return;
         }
         startTransition(async () => {
-          const result = await submitListingReport({ slug, reason, note, photoCount: photos.length });
+          const result = await submitListingReport({ slug, reason, note, photo: photos[0] ?? null });
           if (!result.ok) {
             setError(result.error);
             return;

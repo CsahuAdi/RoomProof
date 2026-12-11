@@ -1,66 +1,158 @@
 import "server-only";
 
+import { randomInt, randomUUID, timingSafeEqual } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
+import { redirect } from "next/navigation";
+import { cache } from "react";
+import { db, schema } from "@/db";
+import { authorTag } from "@/lib/board";
+import { END_SESSION_PATH, getSessionUserId } from "@/lib/session";
+import { keyedHash } from "@/lib/session-token";
 import type {
   BoardPost,
+  BoardPostKind,
+  BoardPreference,
   Campus,
   Listing,
-  ListingDetail,
   ListingReviews,
   ListingWithDetail,
+  ManualStage,
   ReportReason,
   ResidentReview,
+  Review,
   User,
   UserPipeline,
+  ViewerState,
+  Visit,
 } from "@/lib/types";
-import { DATA_AS_OF, DEMO_SIGN_IN_CODE, campus, currentUser, listings } from "./mock";
-import { boardPosts, previewReviewMeta, ratings, residentReviews } from "./mock-community";
-import { listingDetails } from "./mock-details";
-import { pipeline } from "./mock-pipeline";
 
 /**
- * Data access layer. Every screen reads through these functions, so swapping
- * the mock for a real backend only touches this file.
+ * Data access layer. Every screen and server action reads and writes through
+ * these functions; nothing else touches the database.
+ *
+ * Public content (listings, reviews, the board) is cached and tagged; writes
+ * call `updateTag` with the same tags from their server actions.
+ * Per-student data is read at request time and is always scoped to the
+ * session's user.
  */
+
+export const TAGS = {
+  listings: "listings",
+  reviews: (slug: string) => `reviews:${slug}`,
+  board: (campusId: string) => `board:${campusId}`,
+} as const;
+
+const { campuses, users, listings, reviews, helpfulVotes, shortlist, visits, boardPosts, reports, messages, signInCodes } =
+  schema;
+
+/* ------------------------------------------------------------------ */
+/* Mapping                                                              */
+/* ------------------------------------------------------------------ */
+
+type UserRow = typeof users.$inferSelect;
+type ListingRow = typeof listings.$inferSelect;
+type ReviewRow = typeof reviews.$inferSelect;
+
+function toUser(row: UserRow): User {
+  return {
+    id: row.id,
+    firstName: row.firstName,
+    lastName: row.lastName,
+    avatar: row.avatar ?? undefined,
+    campusId: row.campusId,
+    year: row.year,
+    course: row.course,
+    email: row.email,
+  };
+}
+
+function toListing(row: ListingRow): Listing {
+  return { id: row.id, slug: row.slug, ...row.card };
+}
+
+/** "Rohan Kulkarni" → "Rohan K." (listing-page cards show initials only). */
+function shortAuthor(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  const last = rest.at(-1);
+  return last && !last.endsWith(".") ? `${first} ${last[0]}.` : name;
+}
+
+function toPreview(row: ReviewRow): Review {
+  return { id: row.id, author: shortAuthor(row.author), year: row.year, status: row.status, text: row.highlight ?? row.text };
+}
+
+function withDetail(row: ListingRow, featured: ReviewRow[]): ListingWithDetail {
+  return {
+    listing: toListing(row),
+    detail: { slug: row.slug, ...row.detail, reviews: featured.map(toPreview) },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Campus and listings (public, cached)                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The pilot runs on one campus. Every account is created on it, and the
+ * public pages show its listings. PILOT_CAMPUS_ID picks it when there are several.
+ */
+async function pilotCampus(): Promise<Campus> {
+  const wanted = process.env.PILOT_CAMPUS_ID;
+  const [row] = wanted
+    ? await db.select().from(campuses).where(eq(campuses.id, wanted))
+    : await db.select().from(campuses).orderBy(asc(campuses.id)).limit(1);
+  if (!row) throw new Error("No campus in the database. Run `npm run db:seed`.");
+  return row;
+}
+
+export interface CampusListings {
+  campus: Campus;
+  items: ListingWithDetail[];
+  /** When this snapshot was read; relative labels ("1d ago") are computed against it. */
+  asOf: string;
+}
+
+/** Every listing on the pilot campus with its detail, in feed order. */
+export async function getCampusListings(): Promise<CampusListings> {
+  "use cache";
+  cacheTag(TAGS.listings);
+  cacheLife("minutes");
+
+  const campus = await pilotCampus();
+  const rows = await db.select().from(listings).where(eq(listings.campusId, campus.id)).orderBy(asc(listings.position));
+  const featured = rows.length
+    ? await db
+        .select()
+        .from(reviews)
+        .where(and(inArray(reviews.listingId, rows.map((r) => r.id)), isNotNull(reviews.featured)))
+        .orderBy(asc(reviews.featured))
+    : [];
+  return {
+    campus,
+    items: rows.map((row) => withDetail(row, featured.filter((r) => r.listingId === row.id))),
+    asOf: new Date().toISOString(),
+  };
+}
 
 export interface DiscoverData {
   campus: Campus;
-  user: User;
   listings: Listing[];
   asOf: string;
 }
 
+/** The Discover feed. Public and cached; the greeting's name is read separately. */
 export async function getDiscoverData(): Promise<DiscoverData> {
-  return { campus, user: currentUser, listings, asOf: DATA_AS_OF };
-}
-
-export async function getCurrentUser(): Promise<User> {
-  return currentUser;
+  const { campus, items, asOf } = await getCampusListings();
+  return { campus, listings: items.map((i) => i.listing), asOf };
 }
 
 export async function getListingSlugs(): Promise<string[]> {
-  return listings.map((l) => l.slug);
+  return (await getCampusListings()).items.map((i) => i.listing.slug);
 }
 
 export async function getListing(slug: string): Promise<Listing | undefined> {
-  return listings.find((l) => l.slug === slug);
-}
-
-function withDetail(listing: Listing): ListingWithDetail {
-  const detail = listingDetails[listing.slug];
-  if (!detail) throw new Error(`No detail record for listing "${listing.slug}"`);
-  if (process.env.NODE_ENV !== "production") assertConsistent(listing, detail);
-  return { listing, detail };
-}
-
-/** Catches mock edits that would make the cost card disagree with the Discover card. */
-function assertConsistent(listing: Listing, detail: ListingDetail) {
-  const extras = detail.monthlyExtras.reduce((sum, item) => sum + (item.amount ?? 0), 0);
-  if (listing.rent + extras !== listing.trueMonthly) {
-    throw new Error(`${listing.slug}: rent + extras = ${listing.rent + extras}, trueMonthly = ${listing.trueMonthly}`);
-  }
-  if ((detail.upfront.brokerage === 0) !== listing.noBrokerage) {
-    throw new Error(`${listing.slug}: brokerage ${detail.upfront.brokerage} disagrees with noBrokerage`);
-  }
+  return (await getCampusListings()).items.find((i) => i.listing.slug === slug)?.listing;
 }
 
 export interface ListingPageData extends ListingWithDetail {
@@ -68,55 +160,258 @@ export interface ListingPageData extends ListingWithDetail {
 }
 
 export async function getListingPage(slug: string): Promise<ListingPageData | undefined> {
-  const listing = listings.find((l) => l.slug === slug);
-  return listing ? { ...withDetail(listing), asOf: DATA_AS_OF } : undefined;
+  const { items, asOf } = await getCampusListings();
+  const item = items.find((i) => i.listing.slug === slug);
+  return item ? { ...item, asOf } : undefined;
+}
+
+/** A listing to illustrate onboarding: the first in the feed. */
+export async function getExampleListing(): Promise<ListingPageData> {
+  const { items, asOf } = await getCampusListings();
+  if (!items[0]) throw new Error("No listings in the database. Run `npm run db:seed`.");
+  return { ...items[0], asOf };
 }
 
 export interface CompareData {
-  /** Every listing that can be compared; the page picks the ones the student ticked. */
+  /** Every listing that can be compared or saved; the page picks the ones the student chose. */
   items: ListingWithDetail[];
   asOf: string;
 }
 
 export async function getCompareData(): Promise<CompareData> {
-  return { items: listings.map(withDetail), asOf: DATA_AS_OF };
+  const { items, asOf } = await getCampusListings();
+  return { items, asOf };
 }
 
-/** The student's saved places, stages, notes and visits, used to seed this device's copy. */
-export async function getUserPipeline(): Promise<UserPipeline> {
-  return pipeline;
-}
-
-export interface MySpaceData {
-  /** Every listing that could be saved; the page shows the ones the student saved. */
-  items: ListingWithDetail[];
-  asOf: string;
-}
+export type MySpaceData = CompareData;
 
 export async function getMySpaceData(): Promise<MySpaceData> {
-  return { items: listings.map(withDetail), asOf: DATA_AS_OF };
+  return getCompareData();
 }
 
 /* ------------------------------------------------------------------ */
-/* Reviews, community board, reports                                    */
+/* Reviews (public, cached)                                             */
 /* ------------------------------------------------------------------ */
 
 export interface ReviewsPageData extends ListingPageData, ListingReviews {}
 
-/** Category ratings and the full reviews behind a listing's "See all". */
+/** Category ratings and every review of a listing, newest first. `helpful` is the imported base count only; see getReviewVotes. */
 export async function getListingReviews(slug: string): Promise<ReviewsPageData | undefined> {
-  const page = await getListingPage(slug);
-  if (!page) return undefined;
-  const breakdown = ratings[slug];
-  if (!breakdown) throw new Error(`No rating breakdown for listing "${slug}"`);
-  const full: ResidentReview[] =
-    residentReviews[slug] ??
-    page.detail.reviews.map((r) => {
-      const meta = previewReviewMeta[r.id];
-      if (!meta) throw new Error(`No review meta for "${r.id}"`);
-      return { ...r, ...meta };
-    });
-  return { ...page, ratings: breakdown, reviews: full };
+  "use cache";
+  cacheTag(TAGS.listings, TAGS.reviews(slug));
+  cacheLife("minutes");
+
+  const [row] = await db.select().from(listings).where(eq(listings.slug, slug));
+  if (!row) return undefined;
+  const rows = await db.select().from(reviews).where(eq(reviews.listingId, row.id)).orderBy(desc(reviews.writtenOn));
+  const full: ResidentReview[] = rows.map((r) => ({
+    id: r.id,
+    author: r.author,
+    year: r.year,
+    status: r.status,
+    stayed: r.stayed,
+    date: r.writtenOn,
+    text: r.text,
+    helpful: r.helpfulBase,
+    photo: r.photo ?? undefined,
+  }));
+  const featured = rows.filter((r) => r.featured !== null).sort((a, b) => (a.featured ?? 0) - (b.featured ?? 0));
+  return { ...withDetail(row, featured), asOf: new Date().toISOString(), ratings: row.ratings, reviews: full };
+}
+
+export interface ReviewVotes {
+  /** Helpful votes cast on RoomProof per review, the signed-in student's included. */
+  counts: Record<string, number>;
+  /** Reviews the signed-in student voted for. */
+  mine: string[];
+}
+
+/** Live helpful votes for a listing's reviews (request-time, so read inside Suspense). */
+export async function getReviewVotes(slug: string): Promise<ReviewVotes> {
+  const user = await getCurrentUser();
+  const rows = await db
+    .select({ reviewId: helpfulVotes.reviewId, votes: count(), mine: sql<boolean>`bool_or(${helpfulVotes.userId} = ${user.id})` })
+    .from(helpfulVotes)
+    .innerJoin(reviews, eq(reviews.id, helpfulVotes.reviewId))
+    .innerJoin(listings, eq(listings.id, reviews.listingId))
+    .where(eq(listings.slug, slug))
+    .groupBy(helpfulVotes.reviewId);
+  return {
+    counts: Object.fromEntries(rows.map((r) => [r.reviewId, r.votes])),
+    mine: rows.filter((r) => r.mine).map((r) => r.reviewId),
+  };
+}
+
+/** Returns the listing slug the review belongs to, or null if there is no such review. */
+export async function setHelpful(userId: string, reviewId: string, helpful: boolean): Promise<string | null> {
+  const [row] = await db
+    .select({ slug: listings.slug })
+    .from(reviews)
+    .innerJoin(listings, eq(listings.id, reviews.listingId))
+    .where(eq(reviews.id, reviewId));
+  if (!row) return null;
+  if (helpful) await db.insert(helpfulVotes).values({ userId, reviewId }).onConflictDoNothing();
+  else await db.delete(helpfulVotes).where(and(eq(helpfulVotes.userId, userId), eq(helpfulVotes.reviewId, reviewId)));
+  return row.slug;
+}
+
+/* ------------------------------------------------------------------ */
+/* The signed-in student                                                */
+/* ------------------------------------------------------------------ */
+
+async function findUser(id: string): Promise<User | null> {
+  const [row] = await db.select().from(users).where(eq(users.id, id));
+  return row ? toUser(row) : null;
+}
+
+/**
+ * The signed-in student. Request-time (reads the session cookie), so call it
+ * inside a Suspense boundary. A cookie for an account that no longer exists
+ * is cleared and the visitor signs in again.
+ */
+export const getCurrentUser = cache(async (): Promise<User> => {
+  const id = await getSessionUserId();
+  const user = id ? await findUser(id) : null;
+  if (!user) redirect(END_SESSION_PATH);
+  return user;
+});
+
+/** For server actions: the session's student, or null (actions answer with an error instead of redirecting). */
+export async function getActionUser(): Promise<User | null> {
+  const id = await getSessionUserId();
+  return id ? findUser(id) : null;
+}
+
+/** Everything the device mirrors for the signed-in student: shortlist, notes, visits, votes, settings. */
+export async function getViewerState(): Promise<ViewerState> {
+  const user = await getCurrentUser();
+  const [rows, visitRows, votes, [prefs]] = await Promise.all([
+    db.select().from(shortlist).where(eq(shortlist.userId, user.id)).orderBy(asc(shortlist.savedAt)),
+    db.select().from(visits).where(eq(visits.userId, user.id)),
+    db.select({ id: helpfulVotes.reviewId }).from(helpfulVotes).where(eq(helpfulVotes.userId, user.id)),
+    db.select({ vacancyAlerts: users.vacancyAlerts }).from(users).where(eq(users.id, user.id)),
+  ]);
+  const pipeline: UserPipeline = {
+    savedIds: rows.filter((r) => r.savedAt).map((r) => r.listingId),
+    stages: Object.fromEntries(rows.flatMap((r) => (r.stage ? [[r.listingId, r.stage]] : []))),
+    notes: Object.fromEntries(rows.flatMap((r) => (r.note ? [[r.listingId, r.note]] : []))),
+    visits: visitRows.map(
+      (v): Visit => ({
+        listingId: v.listingId,
+        date: v.date,
+        time: v.time,
+        withFriend: v.withFriend,
+        friendName: v.friendName ?? undefined,
+        checked: v.checked,
+        photos: v.photos,
+        photoCountExtra: v.photoCountExtra || undefined,
+      }),
+    ),
+  };
+  return {
+    userId: user.id,
+    pipeline,
+    helpfulIds: votes.map((v) => v.id),
+    preferences: { vacancyAlerts: prefs?.vacancyAlerts ?? true },
+  };
+}
+
+async function listingExists(listingId: string): Promise<boolean> {
+  const [row] = await db.select({ id: listings.id }).from(listings).where(eq(listings.id, listingId));
+  return Boolean(row);
+}
+
+/** Upserts one field of the student's row for a place. Returns false for an unknown listing. */
+async function updateShortlist(
+  userId: string,
+  listingId: string,
+  patch: Partial<Pick<typeof shortlist.$inferInsert, "savedAt" | "stage" | "note">>,
+): Promise<boolean> {
+  if (!(await listingExists(listingId))) return false;
+  await db
+    .insert(shortlist)
+    .values({ userId, listingId, ...patch })
+    .onConflictDoUpdate({ target: [shortlist.userId, shortlist.listingId], set: { ...patch, updatedAt: sql`now()` } });
+  return true;
+}
+
+export function setSaved(userId: string, listingId: string, saved: boolean) {
+  return updateShortlist(userId, listingId, { savedAt: saved ? new Date() : null });
+}
+
+export function setStage(userId: string, listingId: string, stage: ManualStage | null) {
+  return updateShortlist(userId, listingId, { stage });
+}
+
+export function setNote(userId: string, listingId: string, note: string) {
+  return updateShortlist(userId, listingId, { note: note || null });
+}
+
+/** Creates or replaces the student's visit to a place. Returns false for an unknown listing. */
+export async function saveVisit(userId: string, visit: Omit<Visit, "photoCountExtra">): Promise<boolean> {
+  if (!(await listingExists(visit.listingId))) return false;
+  const values = {
+    date: visit.date,
+    time: visit.time,
+    withFriend: visit.withFriend,
+    friendName: visit.friendName ?? null,
+    checked: visit.checked,
+    photos: visit.photos,
+  };
+  await db
+    .insert(visits)
+    .values({ userId, listingId: visit.listingId, ...values })
+    .onConflictDoUpdate({ target: [visits.userId, visits.listingId], set: { ...values, updatedAt: sql`now()` } });
+  return true;
+}
+
+export async function setVacancyAlerts(userId: string, on: boolean) {
+  await db.update(users).set({ vacancyAlerts: on }).where(eq(users.id, userId));
+}
+
+/* ------------------------------------------------------------------ */
+/* Community board                                                      */
+/* ------------------------------------------------------------------ */
+
+const postColumns = {
+  post: boardPosts,
+  authorName: users.firstName,
+  authorYear: users.year,
+};
+
+type PostRow = { post: typeof boardPosts.$inferSelect; authorName: string; authorYear: string };
+
+function toPost({ post, authorName, authorYear }: PostRow): BoardPost {
+  return {
+    id: post.id,
+    kind: post.kind,
+    authorId: post.authorId,
+    authorName,
+    authorTag: authorTag(authorYear),
+    title: post.title,
+    body: post.body,
+    rent: post.rent,
+    area: post.area,
+    walkMinutes: post.walkMinutes ?? undefined,
+    availableFrom: post.availableFrom ?? undefined,
+    preferences: post.preferences,
+    postedAt: post.postedAt.toISOString(),
+    photos: post.photos.length ? post.photos : undefined,
+  };
+}
+
+async function campusPosts(campusId: string): Promise<{ posts: BoardPost[]; asOf: string }> {
+  "use cache";
+  cacheTag(TAGS.board(campusId));
+  cacheLife("minutes");
+  const rows = await db
+    .select(postColumns)
+    .from(boardPosts)
+    .innerJoin(users, eq(users.id, boardPosts.authorId))
+    .where(and(eq(boardPosts.campusId, campusId), isNull(boardPosts.removedAt)))
+    .orderBy(desc(boardPosts.postedAt))
+    .limit(200);
+  return { posts: rows.map(toPost), asOf: new Date().toISOString() };
 }
 
 export interface BoardData {
@@ -127,59 +422,188 @@ export interface BoardData {
 
 /** Posts from verified students of the signed-in student's college, newest first. */
 export async function getBoardData(): Promise<BoardData> {
-  const posts = [...boardPosts].sort((a, b) => b.postedAt.localeCompare(a.postedAt));
-  return { posts, user: currentUser, asOf: DATA_AS_OF };
+  const user = await getCurrentUser();
+  const { posts, asOf } = await campusPosts(user.campusId);
+  return { posts, user, asOf };
 }
 
-export type NewBoardPost = Omit<BoardPost, "id" | "authorId" | "authorName" | "authorTag" | "postedAt" | "photos">;
-
-/** Mock: nothing is stored server-side; the device keeps the returned post. */
-export async function createBoardPost(userId: string, post: NewBoardPost): Promise<BoardPost> {
-  const author = userId === currentUser.id ? currentUser : null;
-  if (!author) throw new Error("Unknown author");
-  return {
-    ...post,
-    id: `p_${crypto.randomUUID()}`,
-    authorId: author.id,
-    authorName: author.firstName,
-    authorTag: author.year,
-    postedAt: new Date().toISOString(),
-  };
+/** The signed-in student's own live posts. */
+export async function getMyPosts(): Promise<{ posts: BoardPost[]; asOf: string }> {
+  const user = await getCurrentUser();
+  const rows = await db
+    .select(postColumns)
+    .from(boardPosts)
+    .innerJoin(users, eq(users.id, boardPosts.authorId))
+    .where(and(eq(boardPosts.authorId, user.id), isNull(boardPosts.removedAt)))
+    .orderBy(desc(boardPosts.postedAt));
+  return { posts: rows.map(toPost), asOf: new Date().toISOString() };
 }
 
-/** Mock: accepted and dropped. A real backend queues it for the verification team. */
+export interface NewBoardPost {
+  kind: BoardPostKind;
+  title: string;
+  body: string;
+  rent: number;
+  area: string;
+  availableFrom: string;
+  preferences: BoardPreference[];
+  photos: string[];
+}
+
+export async function createBoardPost(author: User, post: NewBoardPost): Promise<BoardPost> {
+  const [row] = await db
+    .insert(boardPosts)
+    .values({ id: `p_${randomUUID()}`, campusId: author.campusId, authorId: author.id, ...post })
+    .returning();
+  return toPost({ post: row, authorName: author.firstName, authorYear: author.year });
+}
+
+/** Soft-deletes the post when it belongs to `userId`. Returns the campus to refresh, or null. */
+export async function removeBoardPost(userId: string, postId: string): Promise<string | null> {
+  const [row] = await db
+    .update(boardPosts)
+    .set({ removedAt: new Date() })
+    .where(and(eq(boardPosts.id, postId), eq(boardPosts.authorId, userId), isNull(boardPosts.removedAt)))
+    .returning({ campusId: boardPosts.campusId });
+  return row?.campusId ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* Reports and messages                                                 */
+/* ------------------------------------------------------------------ */
+
 export async function createListingReport(
   userId: string,
-  report: { slug: string; reason: ReportReason; note: string; photoCount: number },
-): Promise<{ id: string }> {
-  void userId;
-  if (!listings.some((l) => l.slug === report.slug)) throw new Error(`Unknown listing "${report.slug}"`);
-  return { id: `rep_${crypto.randomUUID()}` };
+  report: { slug: string; reason: ReportReason; note: string; photo: string | null },
+): Promise<{ id: string } | null> {
+  const [listing] = await db.select({ id: listings.id }).from(listings).where(eq(listings.slug, report.slug));
+  if (!listing) return null;
+  const id = `rep_${randomUUID()}`;
+  await db
+    .insert(reports)
+    .values({ id, userId, listingId: listing.id, reason: report.reason, note: report.note, photo: report.photo });
+  return { id };
 }
 
-/** Mock: accepted and dropped. A real backend relays it to the other student's college email. */
-export async function sendPeerMessage(userId: string, message: { to: string; context: string; text: string }) {
-  void userId;
-  void message;
-  return { ok: true as const };
+export interface MessageRecipient {
+  /** Null for listings: the team routes those to a verified current resident. */
+  user: User | null;
+  subject: string;
+}
+
+/**
+ * Stores a message about a board post (for its author) or a listing (for a
+ * current resident). Returns who it is for, or null when the subject does not exist.
+ */
+export async function createMessage(
+  sender: User,
+  message: { subjectKind: "post" | "listing"; subjectId: string; body: string },
+): Promise<MessageRecipient | null> {
+  let recipient: MessageRecipient;
+  if (message.subjectKind === "post") {
+    const [row] = await db
+      .select({ title: boardPosts.title, author: users })
+      .from(boardPosts)
+      .innerJoin(users, eq(users.id, boardPosts.authorId))
+      .where(and(eq(boardPosts.id, message.subjectId), isNull(boardPosts.removedAt)));
+    if (!row) return null;
+    recipient = { user: toUser(row.author), subject: row.title };
+  } else {
+    const [row] = await db.select({ card: listings.card }).from(listings).where(eq(listings.id, message.subjectId));
+    if (!row) return null;
+    recipient = { user: null, subject: row.card.name };
+  }
+  await db.insert(messages).values({
+    id: `msg_${randomUUID()}`,
+    senderId: sender.id,
+    subjectKind: message.subjectKind,
+    subjectId: message.subjectId,
+    recipientId: recipient.user?.id ?? null,
+    body: message.body,
+  });
+  return recipient;
 }
 
 /* ------------------------------------------------------------------ */
-/* Sign-in (mock: no email is sent; one demo code works for any address) */
+/* Sign-in codes                                                        */
 /* ------------------------------------------------------------------ */
 
-export interface SignInCodeResult {
-  /** Present only in the mock build, so testers can finish signing in. */
-  demoCode?: string;
+export const CODE_TTL_MINUTES = 10;
+export const CODE_MAX_ATTEMPTS = 5;
+export const CODE_RESEND_SECONDS = 30;
+
+const codeHash = (email: string, code: string) => keyedHash(`signin:${email}:${code}`);
+
+export type IssueCodeResult = { ok: true; code: string } | { ok: false; retryInSeconds: number };
+
+/** Creates a fresh 6-digit code for the email (replacing any earlier one), at most once per 30 s. */
+export async function issueSignInCode(email: string): Promise<IssueCodeResult> {
+  const [existing] = await db.select({ sentAt: signInCodes.sentAt }).from(signInCodes).where(eq(signInCodes.email, email));
+  if (existing) {
+    const wait = CODE_RESEND_SECONDS - Math.floor((Date.now() - existing.sentAt.getTime()) / 1000);
+    if (wait > 0) return { ok: false, retryInSeconds: wait };
+  }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const values = {
+    codeHash: codeHash(email, code),
+    expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60_000),
+    attempts: 0,
+    sentAt: new Date(),
+  };
+  await db
+    .insert(signInCodes)
+    .values({ email, ...values })
+    .onConflictDoUpdate({ target: signInCodes.email, set: values });
+  return { ok: true, code };
 }
 
-export async function sendSignInCode(email: string): Promise<SignInCodeResult> {
-  void email;
-  return { demoCode: DEMO_SIGN_IN_CODE };
+/** Forgets an issued code (its email could not be sent). */
+export async function discardSignInCode(email: string): Promise<void> {
+  await db.delete(signInCodes).where(eq(signInCodes.email, email));
 }
 
-/** Returns the student the code belongs to, or null when it does not match. */
-export async function verifySignInCode(email: string, code: string): Promise<User | null> {
-  void email;
-  return code === DEMO_SIGN_IN_CODE ? currentUser : null;
+export type VerifyCodeResult = { ok: true; user: User } | { ok: false; reason: "invalid" | "expired" | "locked" };
+
+/** Checks the code; on success it is used up and the student's account is found or created. */
+export async function verifySignInCode(email: string, code: string): Promise<VerifyCodeResult> {
+  const [row] = await db.select().from(signInCodes).where(eq(signInCodes.email, email));
+  if (!row || row.expiresAt.getTime() < Date.now()) return { ok: false, reason: "expired" };
+  if (row.attempts >= CODE_MAX_ATTEMPTS) return { ok: false, reason: "locked" };
+
+  const given = Buffer.from(codeHash(email, code));
+  const expected = Buffer.from(row.codeHash);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+    await db
+      .update(signInCodes)
+      .set({ attempts: sql`${signInCodes.attempts} + 1` })
+      .where(eq(signInCodes.email, email));
+    return { ok: false, reason: row.attempts + 1 >= CODE_MAX_ATTEMPTS ? "locked" : "invalid" };
+  }
+
+  // Delete-returning makes the code single-use even if two requests race.
+  const [used] = await db.delete(signInCodes).where(eq(signInCodes.email, email)).returning({ email: signInCodes.email });
+  if (!used) return { ok: false, reason: "expired" };
+  return { ok: true, user: await findOrCreateUser(email) };
+}
+
+/** "aarav.mehta@nmims.edu.in" → "Aarav" (until the student edits their profile). */
+function nameFromEmail(email: string): string {
+  const local = email.split("@")[0].split(/[._+-]/)[0] ?? "";
+  const letters = local.replace(/[^a-z]/gi, "");
+  return letters ? letters[0].toUpperCase() + letters.slice(1).toLowerCase() : "Student";
+}
+
+async function findOrCreateUser(email: string): Promise<User> {
+  const [existing] = await db.select().from(users).where(eq(users.email, email));
+  if (existing) return toUser(existing);
+  const campus = await pilotCampus();
+  const [created] = await db
+    .insert(users)
+    .values({ id: `u_${randomUUID()}`, email, firstName: nameFromEmail(email), campusId: campus.id })
+    .onConflictDoNothing({ target: users.email })
+    .returning();
+  if (created) return toUser(created);
+  // Created by a parallel sign-in a moment ago.
+  const [row] = await db.select().from(users).where(eq(users.email, email));
+  return toUser(row);
 }

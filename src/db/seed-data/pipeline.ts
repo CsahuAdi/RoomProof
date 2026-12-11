@@ -1,10 +1,6 @@
 import type { UserPipeline } from "@/lib/types";
 
-/**
- * Aarav's shortlist as the server would return it (Figma "Saved / Shortlist"
- * and "Visits"). The device starts from this and keeps its own edits locally
- * until there is a backend to sync them to.
- */
+/** Aarav's shortlist, notes and visits (Figma "Saved / Shortlist" and "Visits"). */
 export const pipeline: UserPipeline = {
   savedIds: ["l_shanti", "l_gulmohar", "l_seabreeze"],
   stages: {

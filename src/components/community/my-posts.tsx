@@ -1,13 +1,10 @@
-"use client";
-
 import { EmptyCard } from "@/components/my-space/parts";
-import { Button } from "@/components/ui/button";
-import { removeMyPost, useMyPosts } from "@/lib/store";
+import type { BoardPost } from "@/lib/types";
 import { PostCard } from "./post-card";
+import { RemovePostButton } from "./remove-post-button";
 
 /** The student's own board posts, with Remove once the room is taken. */
-export function MyPosts({ asOf }: { asOf: string }) {
-  const posts = Object.values(useMyPosts()).sort((a, b) => b.postedAt.localeCompare(a.postedAt));
+export function MyPosts({ posts, asOf }: { posts: BoardPost[]; asOf: string }) {
   if (posts.length === 0) {
     return (
       <EmptyCard
@@ -25,17 +22,7 @@ export function MyPosts({ asOf }: { asOf: string }) {
           post={post}
           asOf={asOf > post.postedAt ? asOf : post.postedAt}
           variant="mobile"
-          action={
-            <Button
-              variant="secondary"
-              className="px-[17px]!"
-              onClick={() => {
-                if (window.confirm("Remove your post from the board?")) removeMyPost(post.id);
-              }}
-            >
-              Remove
-            </Button>
-          }
+          action={<RemovePostButton postId={post.id} className="px-[17px]!" />}
         />
       ))}
     </div>

@@ -43,7 +43,8 @@ export interface User {
   id: string;
   firstName: string;
   lastName: string;
-  avatar: string;
+  /** Photo URL; initials are shown without one. */
+  avatar?: string;
   campusId: string;
   /** "3rd yr" */
   year: string;
@@ -142,6 +143,15 @@ export interface UserPipeline {
   stages: Record<string, ManualStage>;
   notes: Record<string, string>;
   visits: Visit[];
+}
+
+/** Everything the device mirrors for the signed-in student. */
+export interface ViewerState {
+  userId: string;
+  pipeline: UserPipeline;
+  /** Reviews this student marked helpful. */
+  helpfulIds: string[];
+  preferences: { vacancyAlerts: boolean };
 }
 
 /* ------------------------------------------------------------------ */

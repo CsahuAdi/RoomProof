@@ -123,7 +123,7 @@ function CodeStep({ state, pending }: { state: SignInState; pending: boolean }) 
         placeholder="••••••"
         autoFocus
         error={state.error}
-        hint={state.notice ?? (state.demoCode ? `Demo build: no email is sent. Use code ${state.demoCode}.` : undefined)}
+        hint={state.notice ?? (state.demoCode ? `Development server: email isn't set up, so your code is ${state.demoCode}.` : undefined)}
         className="[&_input]:tracking-[0.3em]"
       />
       <Button type="submit" name="intent" value="verify" disabled={pending} className="w-full">

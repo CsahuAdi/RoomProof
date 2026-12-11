@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { ONBOARDED_COOKIE, SESSION_COOKIE, decodeSession } from "@/lib/session-token";
 
 /** Reachable without signing in. */
-const PUBLIC_PATHS = ["/welcome", "/sign-in", "/offline"];
+const PUBLIC_PATHS = ["/welcome", "/sign-in", "/offline", "/session/end"];
 /** Signed-in students skip these. */
 const AUTH_PATHS = ["/welcome", "/sign-in"];
 

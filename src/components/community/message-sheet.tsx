@@ -6,11 +6,11 @@ import { Icon } from "@/components/ui/icon";
 import { Sheet } from "@/components/ui/sheet";
 import { TextArea } from "@/components/ui/text-field";
 import { MESSAGE_MAX } from "@/lib/board";
-import { sendMessage } from "@/lib/community-actions";
+import { sendMessage, type MessageSubject } from "@/lib/community-actions";
 
 export interface MessageTarget {
-  /** Opaque id of the post or listing the message is about. */
-  to: string;
+  /** The post or listing the message is about. */
+  subject: MessageSubject;
   /** Sheet title: "Message Kunal". */
   title: string;
   /** Who receives it, for the confirmation: "Kunal", "A current resident". */
@@ -28,7 +28,7 @@ export function MessageSheet({ target, onClose }: { target: MessageTarget | null
   return (
     <Sheet open={target !== null} onClose={onClose} title={target?.title ?? "Message"}>
       {/* Keyed so each conversation starts from its own draft. */}
-      {target && <MessageForm key={target.to} target={target} onClose={onClose} />}
+      {target && <MessageForm key={`${target.subject.kind}:${target.subject.id}`} target={target} onClose={onClose} />}
     </Sheet>
   );
 }
@@ -63,7 +63,7 @@ function MessageForm({ target, onClose }: { target: MessageTarget; onClose: () =
       onSubmit={(e) => {
         e.preventDefault();
         startTransition(async () => {
-          const result = await sendMessage({ to: target.to, context: target.context, text });
+          const result = await sendMessage({ subject: target.subject, text });
           if (result.ok) setSent(true);
           else setError(result.error);
         });

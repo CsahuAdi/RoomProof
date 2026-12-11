@@ -50,8 +50,18 @@ export function CategoryRatings({ overall, ratings }: { overall: number; ratings
 }
 
 /** "Resident review" (Figma 9:956), full version with stay length, photo and Helpful. */
-export function ResidentReviewCard({ review, helpful, onHelpful }: { review: ResidentReview; helpful: boolean; onHelpful: () => void }) {
-  const count = review.helpful + (helpful ? 1 : 0);
+export function ResidentReviewCard({
+  review,
+  helpful,
+  onHelpful,
+  count,
+}: {
+  review: ResidentReview;
+  helpful: boolean;
+  onHelpful: () => void;
+  /** Undefined while live counts load. */
+  count?: number;
+}) {
   return (
     <article className="flex flex-col gap-3 rounded-md border border-line bg-surface p-[17px] shadow-panel">
       <div className="flex items-start justify-between gap-3">
@@ -92,20 +102,37 @@ export function ResidentReviewCard({ review, helpful, onHelpful }: { review: Res
           )}
         >
           <Icon src="/icons/m/thumbs-up.svg" size={16} />
-          Helpful ({count})
+          Helpful{count !== undefined && ` (${count})`}
         </button>
       </div>
     </article>
   );
 }
 
-export function ReviewList({ reviews, total }: { reviews: ResidentReview[]; total: number }) {
+export interface LiveVotes {
+  counts: Record<string, number>;
+  mine: string[];
+}
+
+/** `votes` are the live counts (absent while they load); this device's toggle replaces the student's own vote. */
+export function ReviewList({ reviews, total, votes }: { reviews: ResidentReview[]; total: number; votes?: LiveVotes }) {
   const helpful = useHelpful();
+  const countFor = (r: ResidentReview) => {
+    if (!votes) return undefined;
+    const others = (votes.counts[r.id] ?? 0) - (votes.mine.includes(r.id) ? 1 : 0);
+    return r.helpful + others + (helpful.includes(r.id) ? 1 : 0);
+  };
   return (
     <>
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
         {reviews.map((r) => (
-          <ResidentReviewCard key={r.id} review={r} helpful={helpful.includes(r.id)} onHelpful={() => toggleHelpful(r.id)} />
+          <ResidentReviewCard
+            key={r.id}
+            review={r}
+            count={countFor(r)}
+            helpful={helpful.includes(r.id)}
+            onHelpful={() => toggleHelpful(r.id)}
+          />
         ))}
       </div>
       {total > reviews.length && (
@@ -139,7 +166,7 @@ export function AskResidentButton({
         className={className}
         onClick={() =>
           setTarget({
-            to: listingId,
+            subject: { kind: "listing", id: listingId },
             title: "Ask a current resident",
             recipient: "A current resident",
             context: listingName,
