@@ -67,6 +67,8 @@
   --shadow-card: 0 2px 8px 0 #1f2a2a0a;
   --shadow-card-desktop: 0 1px 2px 0 #1f2a2a0f;
   --shadow-float: 0 2px 4px 0 #1f2a2a14;
+  --shadow-panel: 0 2px 4px 0 #1f2a2a0a; /* mobile detail panels */
+  --shadow-aside: 0 1px 1px 0 #1f2a2a0f; /* desktop sticky cost card */
   --shadow-tray: 0 -4px 8px 0 #1f2a2a14;
   --shadow-sheet: 0 -4px 12px 0 #1f2a2a1f;
   --shadow-pin: 0 2px 3px 0 #1f2a2a14;

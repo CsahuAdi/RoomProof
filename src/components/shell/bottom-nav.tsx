@@ -4,11 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
-import { MOBILE_NAV, isActive } from "./nav-items";
+import { MOBILE_NAV, isActive, isFocusedFlow } from "./nav-items";
 
 /** Mobile bottom navigation (Figma "Bottom navigation"), hidden from `lg` up. */
 export function BottomNav() {
   const pathname = usePathname();
+  if (isFocusedFlow(pathname)) return null;
   return (
     <nav
       aria-label="Primary"

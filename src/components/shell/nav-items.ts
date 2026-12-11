@@ -1,6 +1,6 @@
 export const DESKTOP_NAV = [
-  { href: "/", label: "Discover" },
-  { href: "/saved", label: "Saved & Visits", match: ["/saved", "/visits"] },
+  { href: "/", label: "Discover", match: ["/", "/listings"] },
+  { href: "/saved", label: "Saved & Visits", match: ["/saved", "/visits", "/compare"] },
   { href: "/board", label: "Board" },
 ] as const;
 
@@ -14,4 +14,11 @@ export const MOBILE_NAV = [
 export function isActive(pathname: string, href: string, match?: readonly string[]): boolean {
   const targets = match ?? [href];
   return targets.some((t) => (t === "/" ? pathname === "/" : pathname === t || pathname.startsWith(`${t}/`)));
+}
+
+/** Full-screen flows with their own mobile header and sticky action bar instead of the tab bar. */
+const FOCUSED_ROUTES = [/^\/listings\/[^/]+$/, /^\/compare$/];
+
+export function isFocusedFlow(pathname: string): boolean {
+  return FOCUSED_ROUTES.some((re) => re.test(pathname));
 }

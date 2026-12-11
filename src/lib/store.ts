@@ -85,3 +85,77 @@ export function useSaved() {
 export function useCompare() {
   return useSetStore(compareStore);
 }
+
+/** Plain persisted string (localStorage), same subscribe model as the sets above. */
+function createPersistedText(key: string) {
+  let cache: string | null = null;
+  const listeners = new Set<() => void>();
+  const read = () => {
+    if (cache !== null) return cache;
+    try {
+      cache = window.localStorage.getItem(key) ?? "";
+    } catch {
+      cache = "";
+    }
+    return cache;
+  };
+  const write = (next: string) => {
+    cache = next;
+    try {
+      if (next) window.localStorage.setItem(key, next);
+      else window.localStorage.removeItem(key);
+    } catch {
+      // Storage disabled: keep the in-memory value.
+    }
+    listeners.forEach((l) => l());
+  };
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  };
+  return { subscribe, read, write };
+}
+
+const compareNote = createPersistedText("roomproof:compare-note");
+
+/** The student's free-text note about the current comparison. */
+export function useCompareNote(): [string, (next: string) => void] {
+  const note = useSyncExternalStore(compareNote.subscribe, compareNote.read, () => "");
+  return [note, compareNote.write];
+}
+
+/**
+ * A listing the student tried to add while Compare was full. Compare shows a
+ * notice and swaps it in as soon as a slot frees up.
+ */
+const PENDING_KEY = "roomproof:compare-pending";
+
+export function setPendingCompare(id: string) {
+  try {
+    window.sessionStorage.setItem(PENDING_KEY, id);
+  } catch {
+    // Ignore: the notice is a nicety.
+  }
+}
+
+export function readPendingCompare(): string | null {
+  try {
+    return window.sessionStorage.getItem(PENDING_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function clearPendingCompare() {
+  try {
+    window.sessionStorage.removeItem(PENDING_KEY);
+  } catch {
+    // Ignore.
+  }
+}
+
+/** Adds `id` to Compare if there is room; otherwise remembers it as pending. */
+export function addToCompare(id: string) {
+  if (compareStore.has(id)) return;
+  if (!compareStore.toggle(id)) setPendingCompare(id);
+}

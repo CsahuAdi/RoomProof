@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/shell/coming-soon";
+import { CompareView } from "@/components/compare/compare-view";
+import { getCompareData } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Compare places" };
 
-export default function Page() {
-  return <ComingSoon title="Compare places" description="See true monthly cost, deposits, walk time, curfew and food side by side for the places you ticked." />;
+export default async function ComparePage() {
+  const { items, asOf } = await getCompareData();
+  return <CompareView items={items} asOf={asOf} />;
 }

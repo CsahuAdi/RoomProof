@@ -80,7 +80,7 @@ export const listings: Listing[] = [
     optionalMess: false,
     wifiIncluded: true,
     curfew: "22:30",
-    noBrokerage: true,
+    noBrokerage: false,
   },
   {
     id: "l_seabreeze",

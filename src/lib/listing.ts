@@ -1,4 +1,4 @@
-import type { Listing } from "@/lib/types";
+import type { Curfew, Listing, ListingDetail, Sharing } from "@/lib/types";
 import { daysBetween, formatAgo, formatDayMonth, pluralize } from "@/lib/format";
 
 /** Verified within this many days shows the green badge; older shows amber. */
@@ -34,4 +34,29 @@ export function vacancyLine(listing: Listing, asOf: string, style: "long" | "sho
   const units = pluralize(listing.vacancy.count, listing.vacancy.unit);
   const ago = formatAgo(listing.vacancyConfirmedAt, asOf, style);
   return style === "long" ? `Vacant: ${units} · confirmed ${ago}` : `Vacant: ${units} · ${ago}`;
+}
+
+const SHARING_WORD: Record<Sharing, string> = { Single: "Single", Double: "Twin", Triple: "Triple" };
+
+/** ["Double"] → "Twin sharing"; ["Single"] → "Single room"; ["Double","Triple"] → "Twin / Triple sharing" */
+export function sharingLabel(listing: Listing): string {
+  if (listing.sharing.length === 1 && listing.sharing[0] === "Single") return "Single room";
+  return `${listing.sharing.map((s) => SHARING_WORD[s]).join(" / ")} sharing`;
+}
+
+/** "23:00" → "11:00 PM"; "none" → null */
+export function curfewTime(curfew: Curfew): string | null {
+  if (curfew === "none") return null;
+  const [h, m] = curfew.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+export function upfrontTotal(detail: ListingDetail): number {
+  const { deposit, brokerage, agreementFee } = detail.upfront;
+  return deposit + brokerage + agreementFee;
+}
+
+/** "Per bed" / "Per room": what the rent and true monthly cost are quoted for. */
+export function priceBasis(listing: Listing): string {
+  return listing.vacancy.unit === "room" ? "Per room" : "Per bed";
 }
