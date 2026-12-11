@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ComingSoon } from "@/components/shell/coming-soon";
-import { getListingPage, getListingSlugs } from "@/lib/data";
-
-export const metadata: Metadata = { title: "Report an issue" };
+import { FlowLayout } from "@/components/community/flow-layout";
+import { ReportForm } from "@/components/community/report-form";
+import { getListing, getListingSlugs } from "@/lib/data";
 
 export async function generateStaticParams() {
   return (await getListingSlugs()).map((slug) => ({ slug }));
 }
 
+export async function generateMetadata({ params }: PageProps<"/listings/[slug]/report">): Promise<Metadata> {
+  const listing = await getListing((await params).slug);
+  return { title: listing ? `Report an issue · ${listing.name}` : "Report an issue" };
+}
+
 export default async function Page({ params }: PageProps<"/listings/[slug]/report">) {
-  const data = await getListingPage((await params).slug);
-  if (!data) notFound();
+  const listing = await getListing((await params).slug);
+  if (!listing) notFound();
   return (
-    <ComingSoon
-      title="Report an issue"
-      description={`Flag wrong prices, a filled vacancy, fake photos or an unsafe situation at ${data.listing.name}. Reports go to the verification team.`}
-      backHref={`/listings/${data.listing.slug}`}
-      backLabel="Back to listing"
-    />
+    <FlowLayout title="Report an issue" subtitle={listing.name} backHref={`/listings/${listing.slug}`} backLabel="Back to listing">
+      <ReportForm slug={listing.slug} />
+    </FlowLayout>
   );
 }

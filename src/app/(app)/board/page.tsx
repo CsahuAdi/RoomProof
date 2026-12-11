@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { ComingSoon } from "@/components/shell/coming-soon";
+import { BoardView } from "@/components/community/board-view";
+import { getBoardData } from "@/lib/data";
 
 export const metadata: Metadata = { title: "Community board" };
 
-export default function Page() {
-  return <ComingSoon title="Community board" description="Rooms available, roommate requests and seniors leaving: posted by verified students." />;
+export default async function Page() {
+  const { posts, user, asOf } = await getBoardData();
+  return <BoardView posts={posts} user={user} asOf={asOf} />;
 }

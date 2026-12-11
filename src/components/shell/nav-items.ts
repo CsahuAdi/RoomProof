@@ -17,7 +17,14 @@ export function isActive(pathname: string, href: string, match?: readonly string
 }
 
 /** Full-screen flows with their own mobile header and sticky action bar instead of the tab bar. */
-const FOCUSED_ROUTES = [/^\/listings\/[^/]+$/, /^\/compare$/, /^\/visits\/[^/]+$/];
+const FOCUSED_ROUTES = [
+  /^\/listings\/[^/]+(\/(reviews|report))?$/,
+  /^\/compare$/,
+  /^\/visits\/[^/]+$/,
+  /^\/board\/new$/,
+  /^\/profile(\/.*)?$/,
+  /^\/safety$/,
+];
 
 export function isFocusedFlow(pathname: string): boolean {
   return FOCUSED_ROUTES.some((re) => re.test(pathname));

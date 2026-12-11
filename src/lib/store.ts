@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import type { ManualStage, UserPipeline, Visit } from "@/lib/types";
+import type { BoardPost, ManualStage, UserPipeline, Visit } from "@/lib/types";
 
 /**
  * Tiny persisted set store (localStorage + cross-tab sync). Backs "saved" and
@@ -267,4 +267,44 @@ export function useVisits(): Readonly<Record<string, Visit>> {
 export function updateVisit(fallback: Visit, patch: Partial<Omit<Visit, "listingId">>) {
   const current = visitsStore.read()[fallback.listingId] ?? fallback;
   visitsStore.set(fallback.listingId, { ...current, ...patch });
+}
+
+/* ------------------------------------------------------------------ */
+/* Community: this device's board posts, helpful votes, settings        */
+/* ------------------------------------------------------------------ */
+
+const postsStore = createPersistedRecord<BoardPost>("roomproof:posts");
+const helpfulStore = createPersistedSet("roomproof:helpful");
+const prefsStore = createPersistedRecord<boolean>("roomproof:prefs");
+
+/** Posts this student published from this device (the mock server keeps none). */
+export function useMyPosts(): Readonly<Record<string, BoardPost>> {
+  return useRecord(postsStore);
+}
+
+export function addMyPost(post: BoardPost) {
+  postsStore.set(post.id, post);
+}
+
+export function removeMyPost(id: string) {
+  postsStore.set(id, undefined);
+}
+
+/** Reviews this student marked helpful. */
+export function useHelpful() {
+  return useSyncExternalStore(helpfulStore.subscribe, helpfulStore.getSnapshot, helpfulStore.getServerSnapshot);
+}
+
+export function toggleHelpful(id: string) {
+  helpfulStore.toggle(id);
+}
+
+export type Preference = "vacancyAlerts";
+
+const PREF_DEFAULTS: Record<Preference, boolean> = { vacancyAlerts: true };
+
+export function usePreference(pref: Preference): [boolean, (next: boolean) => void] {
+  const prefs = useRecord(prefsStore);
+  const set = useCallback((next: boolean) => prefsStore.set(pref, next), [pref]);
+  return [prefs[pref] ?? PREF_DEFAULTS[pref], set];
 }

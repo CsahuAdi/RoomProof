@@ -60,7 +60,7 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
   );
 
   return (
-    <>
+    <div>
       <ContextHeader
         start={
           <Link href="/" aria-label="Back to Discover" className={roundIconButton}>
@@ -150,7 +150,7 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
               </section>
               <GettingToCollegePanel listing={listing} detail={detail} />
               <RulesPanel listing={listing} detail={detail} />
-              <ReviewsPanel detail={detail} />
+              <ReviewsPanel listing={listing} detail={detail} />
             </div>
             <div className="col-span-5 self-stretch xl:col-span-4">
               <CostAside listing={listing} detail={detail} />
@@ -160,6 +160,6 @@ export default async function ListingPage({ params }: PageProps<"/listings/[slug
       </main>
 
       <MobileActionBar id={listing.id} name={listing.name} slug={listing.slug} />
-    </>
+    </div>
   );
 }

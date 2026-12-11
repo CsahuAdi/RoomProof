@@ -23,6 +23,9 @@ export const currentUser: User = {
   lastName: "Mehta",
   avatar: "/images/avatars/aarav.jpg",
   campusId: campus.id,
+  year: "3rd yr",
+  course: "Computer Engg",
+  email: "aarav.m@college.edu",
 };
 
 const PHOTOS = {

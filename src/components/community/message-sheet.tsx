@@ -1,0 +1,90 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { Sheet } from "@/components/ui/sheet";
+import { TextArea } from "@/components/ui/text-field";
+import { MESSAGE_MAX } from "@/lib/board";
+import { sendMessage } from "@/lib/community-actions";
+
+export interface MessageTarget {
+  /** Opaque id of the post or listing the message is about. */
+  to: string;
+  /** Sheet title: "Message Kunal". */
+  title: string;
+  /** Who receives it, for the confirmation: "Kunal", "A current resident". */
+  recipient: string;
+  /** What the message is about, shown above the field. */
+  context: string;
+  draft: string;
+}
+
+/**
+ * Message another verified student. Messages go through RoomProof so nobody's
+ * phone number is shared until they choose to share it.
+ */
+export function MessageSheet({ target, onClose }: { target: MessageTarget | null; onClose: () => void }) {
+  return (
+    <Sheet open={target !== null} onClose={onClose} title={target?.title ?? "Message"}>
+      {/* Keyed so each conversation starts from its own draft. */}
+      {target && <MessageForm key={target.to} target={target} onClose={onClose} />}
+    </Sheet>
+  );
+}
+
+function MessageForm({ target, onClose }: { target: MessageTarget; onClose: () => void }) {
+  const [text, setText] = useState(target.draft);
+  const [error, setError] = useState<string>();
+  const [sent, setSent] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  if (sent) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="flex items-center gap-2 text-card">
+          <Icon src="/icons/m/badge-verified-check.svg" size={14} />
+          Message sent
+        </p>
+        <p className="text-body text-muted">
+          {target.recipient} will get it in their college inbox. Replies come to yours, and your phone number stays
+          private.
+        </p>
+        <Button variant="secondary" onClick={onClose} className="mt-2 w-full">
+          Done
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        startTransition(async () => {
+          const result = await sendMessage({ to: target.to, context: target.context, text });
+          if (result.ok) setSent(true);
+          else setError(result.error);
+        });
+      }}
+    >
+      <p className="rounded-sm bg-canvas px-3 py-2 text-label text-muted">{target.context}</p>
+      <TextArea
+        label="Your message"
+        rows={5}
+        value={text}
+        maxLength={MESSAGE_MAX}
+        onChange={(e) => {
+          setText(e.target.value);
+          setError(undefined);
+        }}
+        error={error}
+        hint="Sent through RoomProof. Your phone number stays private."
+      />
+      <Button type="submit" disabled={pending || text.trim().length < 2} className="w-full">
+        {pending ? "Sending…" : "Send message"}
+      </Button>
+    </form>
+  );
+}

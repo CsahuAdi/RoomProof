@@ -43,17 +43,31 @@ export function StatusBadge({
   );
 }
 
-/** Notice banner (Figma "Notice banner", warning tone). */
-export function NoticeBanner({ children, className }: { children: ReactNode; className?: string }) {
+const noticeTone = {
+  warning: { box: "bg-warning-bg text-warning", icon: "/icons/m/shield-warning.svg" },
+  brand: { box: "bg-brand-subtle text-brand-strong", icon: "/icons/m/shield-info.svg" },
+} as const;
+
+/** Notice banner (Figma "Notice banner"): warning, or brand for the Board's "college only" note. */
+export function NoticeBanner({
+  children,
+  tone = "warning",
+  className,
+}: {
+  children: ReactNode;
+  tone?: keyof typeof noticeTone;
+  className?: string;
+}) {
   return (
     <p
       role="note"
       className={cn(
-        "flex items-center gap-2 rounded-md border border-line bg-warning-bg px-[17px] py-[13px] text-label text-warning",
+        "flex items-center gap-2 rounded-md border border-line px-[17px] py-[13px] text-label",
+        noticeTone[tone].box,
         className,
       )}
     >
-      <Icon src="/icons/m/shield-warning.svg" size={20} />
+      <Icon src={noticeTone[tone].icon} size={20} />
       {children}
     </p>
   );

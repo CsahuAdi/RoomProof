@@ -45,6 +45,12 @@ export interface User {
   lastName: string;
   avatar: string;
   campusId: string;
+  /** "3rd yr" */
+  year: string;
+  /** "Computer Engg" */
+  course: string;
+  /** Verified college address. */
+  email: string;
 }
 
 /** A line in the monthly cost breakdown. `amount: null` means it is included in rent. */
@@ -137,3 +143,66 @@ export interface UserPipeline {
   notes: Record<string, string>;
   visits: Visit[];
 }
+
+/* ------------------------------------------------------------------ */
+/* Community board, reviews, reports                                    */
+/* ------------------------------------------------------------------ */
+
+/** What a board post offers: a room, a roommate search, or a senior handing over their room. */
+export type BoardPostKind = "room" | "roommate" | "handover";
+
+export type BoardPreference = "Boys" | "Girls" | "Veg / Non-veg OK";
+
+export interface BoardPost {
+  id: string;
+  kind: BoardPostKind;
+  authorId: string;
+  /** First name only: shown in the message sheet. */
+  authorName: string;
+  /** "Senior · 4th yr" */
+  authorTag: string;
+  title: string;
+  body: string;
+  /** Monthly rent in INR. */
+  rent: number;
+  area: string;
+  walkMinutes?: number;
+  /** ISO date (YYYY-MM-DD) the room frees up. */
+  availableFrom?: string;
+  preferences: BoardPreference[];
+  /** ISO datetime the post went up. */
+  postedAt: string;
+  /** Small JPEG data URLs attached when posting from this device. */
+  photos?: string[];
+}
+
+/** A full resident review as shown on the Reviews screen. */
+export interface ResidentReview {
+  id: string;
+  /** "Rohan Kulkarni" */
+  author: string;
+  year: string;
+  status: Review["status"];
+  /** "14 months", "2 years" */
+  stayed: string;
+  /** ISO date the review was written. */
+  date: string;
+  text: string;
+  helpful: number;
+  photo?: { src: string; alt: string };
+}
+
+export interface RatingBreakdown {
+  cleanliness: number;
+  food: number;
+  safety: number;
+  value: number;
+  owner: number;
+}
+
+export interface ListingReviews {
+  ratings: RatingBreakdown;
+  reviews: ResidentReview[];
+}
+
+export type ReportReason = "photos-mismatch" | "price-changed" | "advance-payment" | "not-vacant" | "safety";

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
+import { AskResidentButton } from "@/components/community/reviews";
 import { LinkButton } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { formatINR } from "@/lib/format";
@@ -68,7 +70,7 @@ export function RulesPanel({ listing, detail }: { listing: Listing; detail: List
 }
 
 /** "Desktop/Reviews section" (Figma 78:2114): two review cards at 1440, the top quote at 1024. */
-export function ReviewsPanel({ detail }: { detail: ListingDetail }) {
+export function ReviewsPanel({ listing, detail }: { listing: Listing; detail: ListingDetail }) {
   const [top] = detail.reviews;
   const status = top && (top.status.kind === "current" ? "Current tenant" : `Left in ${top.status.leftIn}`);
   return (
@@ -76,9 +78,13 @@ export function ReviewsPanel({ detail }: { detail: ListingDetail }) {
       id="reviews"
       title={`Resident reviews · ${detail.rating} / 5`}
       aside={
-        <LinkButton href="/board" variant="secondary" size="md" className="hidden! px-4! text-card! xl:inline-flex!">
-          Ask a current resident
-        </LinkButton>
+        <AskResidentButton
+          listingId={listing.id}
+          listingName={listing.name}
+          variant="secondary"
+          size="md"
+          className="hidden! px-4! text-card! xl:inline-flex!"
+        />
       }
     >
       {top && (
@@ -91,6 +97,9 @@ export function ReviewsPanel({ detail }: { detail: ListingDetail }) {
           <ReviewCard key={r.id} review={r} surface="canvas" />
         ))}
       </div>
+      <Link href={`/listings/${listing.slug}/reviews`} className="self-start text-label text-brand hover:underline">
+        See all {detail.reviewCount} reviews
+      </Link>
     </DesktopPanel>
   );
 }

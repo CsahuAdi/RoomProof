@@ -19,6 +19,12 @@ export function formatDayMonth(isoDate: string): string {
   return `${d} ${MONTHS[m - 1]}`;
 }
 
+/** "2026-12-04" → "4 Dec 2026" */
+export function formatDate(isoDate: string): string {
+  const [y] = isoDate.slice(0, 4).split("-");
+  return `${formatDayMonth(isoDate)} ${y}`;
+}
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 

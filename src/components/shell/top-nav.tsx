@@ -18,6 +18,7 @@ const roundButton =
 export function TopNav({ user }: { user: Pick<User, "firstName" | "avatar"> }) {
   const pathname = usePathname();
   const router = useRouter();
+  const profileActive = isActive(pathname, "/profile", ["/profile", "/safety"]);
 
   const focusSearch = () => {
     const input = document.getElementById(SEARCH_INPUT_ID);
@@ -66,7 +67,11 @@ export function TopNav({ user }: { user: Pick<User, "firstName" | "avatar"> }) {
           <NotificationsButton />
           <Link
             href="/profile"
-            className="flex items-center gap-2 rounded-full border border-line bg-canvas py-[5px] pr-[13px] pl-[5px] text-label hover:bg-brand-subtle"
+            aria-current={profileActive ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-2 rounded-full border py-[5px] pr-[13px] pl-[5px] text-label hover:bg-brand-subtle",
+              profileActive ? "border-brand bg-brand-subtle text-brand-strong" : "border-line bg-canvas",
+            )}
             aria-label={`Profile and settings for ${user.firstName}`}
           >
             <Image src={user.avatar} alt="" width={32} height={32} className="size-8 rounded-full object-cover" />
